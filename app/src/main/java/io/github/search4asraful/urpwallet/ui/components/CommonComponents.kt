@@ -16,11 +16,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -31,6 +35,8 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Delete
@@ -63,20 +69,45 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -324,6 +355,163 @@ fun ConfirmDeleteDialog(
 }
 
 @Composable
+fun ConfirmPayBillDialog(
+    billName: String,
+    billTypeLabel: String,
+    formattedAmount: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.primarySubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
+            }
+        },
+        title = { Text("Confirm Payment", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+        text = {
+            Text(
+                "Record $billTypeLabel of $formattedAmount for '$billName' and advance its next due date?",
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+            ) { Text("Pay Now", fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
+        }
+    )
+}
+
+class UrpModalEntry(
+    val id: Any,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var onDismiss by mutableStateOf(onDismiss)
+    var content by mutableStateOf(content)
+}
+
+class UrpModalHostState {
+    val entries = mutableStateListOf<UrpModalEntry>()
+}
+
+val LocalUrpModalHost = compositionLocalOf<UrpModalHostState?> { null }
+
+@Composable
+fun UrpModalHost(content: @Composable () -> Unit) {
+    val colors = LocalUrpColors.current
+    val hostState = remember { UrpModalHostState() }
+    CompositionLocalProvider(LocalUrpModalHost provides hostState) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            hostState.entries.forEach { entry ->
+                key(entry.id) {
+                    BackHandler(enabled = entry.id == hostState.entries.lastOrNull()?.id) {
+                        entry.onDismiss()
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = colors.surface
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .systemBarsPadding()
+                                .imePadding()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            content = entry.content
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UrpFullScreenModal(
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val modalHost = LocalUrpModalHost.current
+    if (modalHost != null) {
+        val entry = remember { UrpModalEntry(id = Any(), onDismiss = onDismiss, content = content) }
+        SideEffect {
+            entry.onDismiss = onDismiss
+            entry.content = content
+        }
+        DisposableEffect(modalHost, entry) {
+            modalHost.entries.add(entry)
+            onDispose {
+                modalHost.entries.remove(entry)
+            }
+        }
+        return
+    }
+
+    val colors = LocalUrpColors.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        val view = LocalView.current
+        val surfaceArgb = colors.surface.toArgb()
+        SideEffect {
+            val window = (view.parent as? DialogWindowProvider)?.window
+            if (window != null) {
+                window.setWindowAnimations(0)
+                window.setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(surfaceArgb))
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.statusBarColor = surfaceArgb
+                window.navigationBarColor = surfaceArgb
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
+                WindowCompat.setDecorFitsSystemWindows(window, false)
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                content = content
+            )
+        }
+    }
+}
+
+@Composable
 fun UrpModalHeader(
     title: String,
     subtitle: String? = null,
@@ -376,43 +564,218 @@ fun UrpModalHeader(
 }
 
 @Composable
+fun UrpAmountDialer(
+    amountText: String,
+    allowNegative: Boolean = false,
+    onAmountChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalUrpColors.current
+
+    fun appendChar(ch: String) {
+        if (ch == ".") {
+            if (amountText.contains(".")) return
+            onAmountChange(if (amountText.isEmpty() || amountText == "-") "${amountText}0." else "$amountText.")
+            return
+        }
+        val decIndex = amountText.indexOf('.')
+        if (decIndex >= 0 && amountText.length - decIndex > 2) return
+        if (amountText == "0" && ch != ".") {
+            onAmountChange(ch)
+            return
+        }
+        if (amountText.length >= 12) return
+        onAmountChange(amountText + ch)
+    }
+
+    val rows = listOf(
+        listOf("1", "2", "3"),
+        listOf("4", "5", "6"),
+        listOf("7", "8", "9")
+    )
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        rows.forEach { rowDigits ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                rowDigits.forEach { digit ->
+                    AmountDialerKey(
+                        label = digit,
+                        onClick = { appendChar(digit) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AmountDialerKey(
+                label = ".",
+                onClick = { appendChar(".") },
+                modifier = Modifier.weight(1f)
+            )
+            AmountDialerKey(
+                label = "0",
+                onClick = { appendChar("0") },
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.surfaceSubtle)
+                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                    .clickable {
+                        if (amountText.isNotEmpty()) onAmountChange(amountText.dropLast(1))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Backspace,
+                    contentDescription = "Backspace",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        if (allowNegative) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AmountDialerKey(
+                    label = "+/-",
+                    onClick = {
+                        onAmountChange(
+                            if (amountText.startsWith("-")) amountText.drop(1) else "-$amountText"
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                AmountDialerKey(
+                    label = "Clear",
+                    onClick = { onAmountChange("") },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountDialerKey(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalUrpColors.current
+    Box(
+        modifier = modifier
+            .height(50.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.surfaceSubtle)
+            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = UrpTextStyles.amountLarge,
+            color = colors.textPrimary
+        )
+    }
+}
+
+@Composable
 fun UrpAmountInputCard(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
     currencySymbol: String = "",
-    accentColor: Color? = null
+    accentColor: Color? = null,
+    allowNegative: Boolean = false,
+    inlineDialer: Boolean = false
 ) {
     val colors = LocalUrpColors.current
     val tint = accentColor ?: colors.primary
+    var showDialerModal by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.surfaceSubtle)
             .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .then(
+                if (!inlineDialer) Modifier.clickable { showDialerModal = true } else Modifier
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textMuted)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textMuted)
+            if (!inlineDialer) {
+                Text("Tap to dial", style = MaterialTheme.typography.labelSmall, color = tint)
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (currencySymbol.isNotBlank()) {
                 Text(currencySymbol, style = UrpTextStyles.amountLarge, color = tint)
             }
-            Box(modifier = Modifier.weight(1f)) {
-                if (value.isEmpty()) {
-                    Text("0.00", style = UrpTextStyles.amountHero, color = colors.textMuted.copy(alpha = 0.4f))
+            Text(
+                text = value.ifEmpty { "0.00" },
+                style = UrpTextStyles.amountHero,
+                color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary
+            )
+        }
+    }
+
+    if (!inlineDialer && showDialerModal) {
+        var draft by remember(value) { mutableStateOf(value) }
+        UrpFullScreenModal(onDismiss = { showDialerModal = false }) {
+            UrpModalHeader(
+                title = label,
+                subtitle = "Enter amount using keypad",
+                icon = Icons.Default.AttachMoney,
+                iconTint = tint,
+                iconBg = tint.copy(alpha = 0.14f),
+                onDismiss = { showDialerModal = false }
+            )
+            Spacer(Modifier.height(16.dp))
+            UrpAmountInputCard(
+                label = label,
+                value = draft,
+                onValueChange = { draft = it },
+                currencySymbol = currencySymbol,
+                accentColor = tint,
+                inlineDialer = true
+            )
+            Spacer(Modifier.weight(1f))
+            UrpAmountDialer(
+                amountText = draft,
+                allowNegative = allowNegative,
+                onAmountChange = { draft = it }
+            )
+            Spacer(Modifier.height(14.dp))
+            UrpModalActionBar(
+                saveLabel = "Done",
+                onSave = {
+                    onValueChange(draft)
+                    showDialerModal = false
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    textStyle = UrpTextStyles.amountHero.copy(color = colors.textPrimary),
-                    singleLine = true,
-                    cursorBrush = SolidColor(tint),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            )
         }
     }
 }
@@ -739,32 +1102,421 @@ fun UrpDatePickerField(
     }
 
     if (showPicker) {
-        val initialMillis = remember(isoDate) {
-            runCatching {
-                LocalDate.parse(isoDate, DateTimeFormatter.ISO_LOCAL_DATE)
-                    .atStartOfDay(ZoneOffset.UTC)
-                    .toInstant()
-                    .toEpochMilli()
-            }.getOrElse { System.currentTimeMillis() }
-        }
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showPicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val picked = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                            .format(DateTimeFormatter.ISO_LOCAL_DATE)
-                        onDateSelected(picked)
-                    }
-                    showPicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+        UrpDatePickerDialog(
+            initialIsoDate = isoDate,
+            dateFormat = dateFormat,
+            onDismiss = { showPicker = false },
+            onConfirm = { picked ->
+                onDateSelected(picked)
+                showPicker = false
             }
+        )
+    }
+}
+
+@Composable
+fun UrpDatePickerDialog(
+    initialIsoDate: String,
+    dateFormat: String = "YYYY-MM-DD",
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val initialDate = remember(initialIsoDate) {
+        runCatching { LocalDate.parse(initialIsoDate, DateTimeFormatter.ISO_LOCAL_DATE) }
+            .getOrElse { LocalDate.now() }
+    }
+    var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
+
+    UrpCalendarDialogBody(
+        titleLabel = "Select Date",
+        summaryText = DateFormatUtils.formatDate(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE), dateFormat),
+        summaryHasValue = true,
+        initialMonth = YearMonth.from(selectedDate),
+        startDate = selectedDate,
+        endDate = selectedDate,
+        showClear = false,
+        onDateTap = { selectedDate = it },
+        onClear = {},
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)) }
+    )
+}
+
+@Composable
+fun UrpDateRangeDialog(
+    initialStartDate: String?,
+    initialEndDate: String?,
+    dateFormat: String = "YYYY-MM-DD",
+    onDismiss: () -> Unit,
+    onApply: (String?, String?) -> Unit
+) {
+    var startDate by remember(initialStartDate) {
+        mutableStateOf(
+            initialStartDate?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull() }
+        )
+    }
+    var endDate by remember(initialEndDate) {
+        mutableStateOf(
+            initialEndDate?.let { runCatching { LocalDate.parse(it, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull() }
+        )
+    }
+
+    val startText = startDate?.let {
+        DateFormatUtils.formatDate(it.format(DateTimeFormatter.ISO_LOCAL_DATE), dateFormat)
+    } ?: "Start date"
+    val endText = endDate?.let {
+        DateFormatUtils.formatDate(it.format(DateTimeFormatter.ISO_LOCAL_DATE), dateFormat)
+    } ?: "End date"
+
+    UrpCalendarDialogBody(
+        titleLabel = "Select Date Range",
+        summaryText = "$startText  –  $endText",
+        summaryHasValue = startDate != null,
+        initialMonth = startDate?.let { YearMonth.from(it) } ?: YearMonth.now(),
+        startDate = startDate,
+        endDate = endDate,
+        showClear = startDate != null || endDate != null,
+        onDateTap = { tapped ->
+            val s = startDate
+            val e = endDate
+            if (s == null || e != null) {
+                startDate = tapped
+                endDate = null
+            } else if (tapped.isBefore(s)) {
+                startDate = tapped
+                endDate = s
+            } else {
+                endDate = tapped
+            }
+        },
+        onClear = { onApply(null, null) },
+        onDismiss = onDismiss,
+        onConfirm = {
+            val sIso = startDate?.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val eIso = (endDate ?: startDate)?.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            onApply(sIso, eIso)
+        }
+    )
+}
+
+@Composable
+private fun UrpCalendarDialogBody(
+    titleLabel: String,
+    summaryText: String,
+    summaryHasValue: Boolean,
+    initialMonth: YearMonth,
+    startDate: LocalDate?,
+    endDate: LocalDate?,
+    showClear: Boolean,
+    onDateTap: (LocalDate) -> Unit,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val baseMonth = remember { YearMonth.now().minusMonths(120) }
+    val initialMonthOffset = remember(initialMonth) {
+        val diff = (initialMonth.year - baseMonth.year) * 12 + (initialMonth.monthValue - baseMonth.monthValue)
+        diff.coerceIn(0, 240)
+    }
+    val pagerState = rememberPagerState(initialPage = initialMonthOffset, pageCount = { 241 })
+    val scope = rememberCoroutineScope()
+    val visibleMonth = remember(pagerState.currentPage) { baseMonth.plusMonths(pagerState.currentPage.toLong()) }
+    val today = remember { LocalDate.now() }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surface,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, colors.border),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            DatePicker(state = datePickerState)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        titleLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = summaryText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (summaryHasValue) colors.textPrimary else colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Start
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${visibleMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${visibleMonth.year}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = {
+                                if (pagerState.currentPage > 0) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                                }
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                if (pagerState.currentPage < 240) {
+                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                                }
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Next month", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(6.dp))
+
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { dayName ->
+                        Text(
+                            text = dayName,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textMuted
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 0,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(232.dp)
+                ) { page ->
+                    val month = remember(page) { baseMonth.plusMonths(page.toLong()) }
+                    val firstDayOffset = remember(month) { month.atDay(1).dayOfWeek.value % 7 }
+                    val daysInMonth = remember(month) { month.lengthOfMonth() }
+
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        for (week in 0 until 6) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                for (dow in 0 until 7) {
+                                    val dayNum = week * 7 + dow - firstDayOffset + 1
+                                    if (dayNum in 1..daysInMonth) {
+                                        val date = month.atDay(dayNum)
+                                        val isStart = date == startDate
+                                        val isEnd = date == endDate
+                                        val isInRange = startDate != null && endDate != null &&
+                                            date.isAfter(startDate) && date.isBefore(endDate)
+                                        val isToday = date == today
+
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(36.dp)
+                                                .background(
+                                                    if (isInRange) colors.primarySubtle else Color.Transparent
+                                                )
+                                                .clickable { onDateTap(date) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isStart || isEnd) colors.primary else Color.Transparent
+                                                    )
+                                                    .then(
+                                                        if (isToday && !isStart && !isEnd) {
+                                                            Modifier.border(1.dp, colors.primary.copy(alpha = 0.5f), CircleShape)
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = dayNum.toString(),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (isStart || isEnd || isToday) FontWeight.Bold else FontWeight.Medium,
+                                                    color = when {
+                                                        isStart || isEnd -> onPrimary
+                                                        isInRange -> colors.primary
+                                                        else -> colors.textPrimary
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(Modifier.weight(1f).height(36.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showClear) {
+                        TextButton(onClick = onClear) {
+                            Text("Clear", color = colors.danger)
+                        }
+                    } else {
+                        Spacer(Modifier.width(1.dp))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = colors.textSecondary)
+                        }
+                        TextButton(onClick = onConfirm) {
+                            Text("OK", color = colors.primary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun UrpTimePickerDialog(
+    initialTime: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val colors = LocalUrpColors.current
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val parsedTime = remember(initialTime) {
+        runCatching { LocalTime.parse(initialTime, DateTimeFormatter.ofPattern("H:mm")) }
+            .getOrElse { LocalTime.now() }
+    }
+    val timePickerState = rememberTimePickerState(
+        initialHour = parsedTime.hour,
+        initialMinute = parsedTime.minute,
+        is24Hour = false
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = colors.surface,
+            tonalElevation = 0.dp,
+            border = BorderStroke(1.dp, colors.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text(
+                        "Select Time",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    val previewTime = String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute)
+                    Text(
+                        text = DateFormatUtils.formatTime12h(previewTime),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        textAlign = TextAlign.Start
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    TimePicker(
+                        state = timePickerState,
+                        colors = TimePickerDefaults.colors(
+                            clockDialColor = colors.surfaceSubtle,
+                            clockDialSelectedContentColor = onPrimary,
+                            clockDialUnselectedContentColor = colors.textPrimary,
+                            selectorColor = colors.primary,
+                            containerColor = colors.surface,
+                            periodSelectorBorderColor = colors.border,
+                            periodSelectorSelectedContainerColor = colors.primarySubtle,
+                            periodSelectorUnselectedContainerColor = colors.surfaceSubtle,
+                            periodSelectorSelectedContentColor = colors.primary,
+                            periodSelectorUnselectedContentColor = colors.textSecondary,
+                            timeSelectorSelectedContainerColor = colors.primarySubtle,
+                            timeSelectorUnselectedContainerColor = colors.surfaceSubtle,
+                            timeSelectorSelectedContentColor = colors.primary,
+                            timeSelectorUnselectedContentColor = colors.textPrimary
+                        )
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = colors.textSecondary)
+                    }
+                    TextButton(
+                        onClick = {
+                            onConfirm(String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute))
+                        }
+                    ) {
+                        Text("OK", color = colors.primary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }

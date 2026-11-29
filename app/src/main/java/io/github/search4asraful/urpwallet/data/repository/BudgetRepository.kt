@@ -110,6 +110,33 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
             }
         }
 
+        val minStart = budgets.minOfOrNull { it.startDate } ?: return emptyList()
+        val maxEnd = budgets.maxOfOrNull { it.endDate } ?: return emptyList()
+
+        data class ExpenseRow(val amount: Double, val currency: String, val categoryId: String?, val date: String)
+        val expenses = db.rawQuery(
+            """
+            SELECT t.amount, COALESCE(a.currency, t.currency) AS eff_currency, t.category_id, t.date
+            FROM transactions t
+            LEFT JOIN accounts a ON t.account_id = a.id
+            WHERE t.type = 'expense' AND t.date >= ? AND t.date <= ?
+            """.trimIndent(),
+            arrayOf(minStart, maxEnd)
+        ).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    add(
+                        ExpenseRow(
+                            amount = c.getDouble(0),
+                            currency = c.getString(1),
+                            categoryId = if (c.isNull(2)) null else c.getString(2),
+                            date = c.getString(3)
+                        )
+                    )
+                }
+            }
+        }
+
         return budgets.map { budget ->
             val targetIds = when {
                 budget.categoryIds.isNotEmpty() -> budget.categoryIds
@@ -139,22 +166,11 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
             }
 
             var spent = 0.0
-            db.rawQuery(
-                """
-                SELECT t.amount, t.currency, a.currency AS account_currency, t.category_id
-                FROM transactions t
-                LEFT JOIN accounts a ON t.account_id = a.id
-                WHERE t.type = 'expense' AND t.date >= ? AND t.date <= ?
-                """.trimIndent(),
-                arrayOf(budget.startDate, budget.endDate)
-            ).use { c ->
-                while (c.moveToNext()) {
-                    val txCatId = if (c.isNull(3)) null else c.getString(3)
-                    val matches = targetIds.isEmpty() || (txCatId != null && targetIds.contains(txCatId))
+            for (exp in expenses) {
+                if (exp.date >= budget.startDate && exp.date <= budget.endDate) {
+                    val matches = targetIds.isEmpty() || (exp.categoryId != null && targetIds.contains(exp.categoryId))
                     if (matches) {
-                        val amount = c.getDouble(0)
-                        val txCurr = if (!c.isNull(2)) c.getString(2) else c.getString(1)
-                        spent += CurrencyManager.convertCurrency(amount, txCurr, targetCurr)
+                        spent += CurrencyManager.convertCurrency(exp.amount, exp.currency, targetCurr)
                     }
                 }
             }

@@ -54,6 +54,7 @@ import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
@@ -230,32 +231,29 @@ fun AccountFormModal(
     var isArchived by remember { mutableStateOf(existing?.isArchived ?: false) }
 
     val colors = LocalUrpColors.current
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = if (existing == null) "New Account" else "Edit Account",
+            subtitle = "Bank, cash, savings, or credit card",
+            icon = Icons.Default.AccountBalanceWallet,
+            iconTint = colors.primary,
+            iconBg = colors.primarySubtle,
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpModalHeader(
-                title = if (existing == null) "New Account" else "Edit Account",
-                subtitle = "Bank, cash, savings, or credit card",
-                icon = Icons.Default.AccountBalanceWallet,
-                iconTint = colors.primary,
-                iconBg = colors.primarySubtle,
-                onDismiss = onDismiss
-            )
             UrpAmountInputCard(
                 label = "Current Balance",
                 value = balanceStr,
                 onValueChange = { balanceStr = it },
                 currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = colors.primary
+                accentColor = colors.primary,
+                allowNegative = true
             )
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Account Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             DropdownSelector(
@@ -276,16 +274,16 @@ fun AccountFormModal(
                     Switch(checked = isArchived, onCheckedChange = { isArchived = it })
                 }
             }
-            UrpModalActionBar(
-                saveLabel = if (existing == null) "Create Account" else "Update Account",
-                saveEnabled = name.isNotBlank(),
-                onSave = {
-                    val bal = balanceStr.toDoubleOrNull() ?: 0.0
-                    if (name.isNotBlank()) onSave(name.trim(), type, currency, bal, color, isArchived)
-                },
-                onDelete = onDelete
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
+        UrpModalActionBar(
+            saveLabel = if (existing == null) "Create Account" else "Update Account",
+            saveEnabled = name.isNotBlank(),
+            onSave = {
+                val bal = balanceStr.toDoubleOrNull() ?: 0.0
+                if (name.isNotBlank()) onSave(name.trim(), type, currency, bal, color, isArchived)
+            },
+            onDelete = onDelete
+        )
     }
 }

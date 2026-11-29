@@ -199,6 +199,8 @@ fun UrpWalletTheme(
         darkColorScheme(
             primary = urpColors.primary,
             onPrimary = Color(0xFFF1F5F9),
+            primaryContainer = urpColors.primarySubtle,
+            onPrimaryContainer = urpColors.primary,
             secondary = urpColors.accent,
             background = urpColors.background,
             onBackground = urpColors.textPrimary,
@@ -206,6 +208,12 @@ fun UrpWalletTheme(
             onSurface = urpColors.textPrimary,
             surfaceVariant = urpColors.surfaceSubtle,
             onSurfaceVariant = urpColors.textSecondary,
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = urpColors.background,
+            surfaceContainerLow = urpColors.surface,
+            surfaceContainer = urpColors.surface,
+            surfaceContainerHigh = urpColors.surface,
+            surfaceContainerHighest = urpColors.surfaceSubtle,
             outline = urpColors.border,
             error = urpColors.danger
         )
@@ -213,6 +221,8 @@ fun UrpWalletTheme(
         lightColorScheme(
             primary = urpColors.primary,
             onPrimary = Color(0xFFF1F5F9),
+            primaryContainer = urpColors.primarySubtle,
+            onPrimaryContainer = urpColors.primary,
             secondary = urpColors.accent,
             background = urpColors.background,
             onBackground = urpColors.textPrimary,
@@ -220,6 +230,12 @@ fun UrpWalletTheme(
             onSurface = urpColors.textPrimary,
             surfaceVariant = urpColors.surfaceSubtle,
             onSurfaceVariant = urpColors.textSecondary,
+            surfaceTint = Color.Transparent,
+            surfaceContainerLowest = urpColors.background,
+            surfaceContainerLow = urpColors.surface,
+            surfaceContainer = urpColors.surface,
+            surfaceContainerHigh = urpColors.surface,
+            surfaceContainerHighest = urpColors.surfaceSubtle,
             outline = urpColors.border,
             error = urpColors.danger
         )

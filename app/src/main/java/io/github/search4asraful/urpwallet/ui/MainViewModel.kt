@@ -164,7 +164,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val categoryCounts = container.categoryRepository.listCategoriesWithCounts()
             val allTransactions = container.transactionRepository.listTransactions(TransactionFilter(limit = 5000))
             val currentFilter = _uiState.value.txFilter
-            val filtered = container.transactionRepository.listTransactions(currentFilter)
+            val filtered = if (currentFilter == TransactionFilter()) {
+                allTransactions
+            } else {
+                container.transactionRepository.listTransactions(currentFilter)
+            }
             val budgets = container.budgetRepository.listBudgetsWithProgress(baseCurr)
             val bills = container.billRepository.listBills(activeOnly = false)
             val debts = container.debtRepository.listDebts(activeOnly = false)
@@ -383,12 +387,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateTxFilter(filter: TransactionFilter) {
         _uiState.update { it.copy(txFilter = filter) }
-        refreshAll()
+        viewModelScope.launch(Dispatchers.IO) {
+            val filtered = if (filter == TransactionFilter()) {
+                _uiState.value.transactions
+            } else {
+                container.transactionRepository.listTransactions(filter)
+            }
+            _uiState.update { it.copy(filteredTransactions = filtered) }
+        }
     }
 
     fun setReportMonth(ym: YearMonth) {
         _uiState.update { it.copy(reportMonth = ym) }
-        refreshAll()
+        viewModelScope.launch(Dispatchers.IO) {
+            val st = _uiState.value
+            val prefix = ym.toString()
+            val breakdown = MetricsCalculator.calculateCategoryBreakdown(st.transactions, prefix, st.baseCurrency)
+            val weekly = MetricsCalculator.calculateWeeklyFlow(st.transactions, ym.year, ym.monthValue, st.baseCurrency)
+            val trends = MetricsCalculator.calculateMonthlyTrends(st.transactions, ym.year, ym.monthValue, 6, st.baseCurrency)
+            _uiState.update {
+                it.copy(
+                    categoryBreakdown = breakdown,
+                    weeklyFlow = weekly,
+                    monthlyTrends = trends
+                )
+            }
+        }
     }
 
     // Account CRUD

@@ -55,6 +55,7 @@ import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
@@ -228,26 +229,22 @@ fun CategoryFormModal(
 
     val catTint = parseHexColor(selectedColor, colors.primary)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = if (existing == null) "New Category" else "Edit Category",
+            subtitle = "Customize name, type, color & icon",
+            icon = iconForName(selectedIcon),
+            iconTint = catTint,
+            iconBg = catTint.copy(alpha = 0.16f),
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpModalHeader(
-                title = if (existing == null) "New Category" else "Edit Category",
-                subtitle = "Customize name, type, color & icon",
-                icon = iconForName(selectedIcon),
-                iconTint = catTint,
-                iconBg = catTint.copy(alpha = 0.16f),
-                onDismiss = onDismiss
-            )
 
             UrpSegmentedSelector(
                 options = CategoryType.entries.map { it to it.displayName },
@@ -319,15 +316,15 @@ fun CategoryFormModal(
                 )
             }
 
-            UrpModalActionBar(
-                saveLabel = if (existing == null) "Create Category" else "Update Category",
-                saveEnabled = name.isNotBlank(),
-                onSave = {
-                    if (name.isNotBlank()) onSave(name.trim(), type, selectedIcon, selectedColor)
-                },
-                onDelete = onDelete
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
+        UrpModalActionBar(
+            saveLabel = if (existing == null) "Create Category" else "Update Category",
+            saveEnabled = name.isNotBlank(),
+            onSave = {
+                if (name.isNotBlank()) onSave(name.trim(), type, selectedIcon, selectedColor)
+            },
+            onDelete = onDelete
+        )
     }
 }

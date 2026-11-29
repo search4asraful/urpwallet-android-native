@@ -52,9 +52,11 @@ import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountDialer
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerField
+import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpProgressBar
@@ -264,23 +266,20 @@ fun DebtFormModal(
     val activeAccent = if (type == DebtType.LOAN_OWED_TO_ME) colors.primary else colors.danger
     val activeBg = if (type == DebtType.LOAN_OWED_TO_ME) colors.primarySubtle else colors.dangerSubtle
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = if (existing == null) "New Debt / Loan" else "Edit Debt / Loan",
+            subtitle = "Track money owed or lent",
+            icon = Icons.Default.Handshake,
+            iconTint = activeAccent,
+            iconBg = activeBg,
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpModalHeader(
-                title = if (existing == null) "New Debt / Loan" else "Edit Debt / Loan",
-                subtitle = "Track money owed or lent",
-                icon = Icons.Default.Handshake,
-                iconTint = activeAccent,
-                iconBg = activeBg,
-                onDismiss = onDismiss
-            )
             UrpSegmentedSelector(
                 options = listOf(DebtType.DEBT_I_OWE to "I Owe", DebtType.LOAN_OWED_TO_ME to "Owed to Me"),
                 selected = type,
@@ -294,14 +293,11 @@ fun DebtFormModal(
                 accentColor = activeAccent
             )
             OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("Person Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(
+            UrpAmountInputCard(
+                label = "Already Settled",
                 value = settledStr,
                 onValueChange = { settledStr = it },
-                label = { Text("Already Settled") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                accentColor = activeAccent
             )
             UrpDatePickerField(
                 label = "Due Date",
@@ -313,20 +309,20 @@ fun DebtFormModal(
             )
             OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
 
-            UrpModalActionBar(
-                saveLabel = if (existing == null) "Save Record" else "Update Record",
-                saveEnabled = person.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
-                onSave = {
-                    val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                    val set = settledStr.toDoubleOrNull() ?: 0.0
-                    if (person.isNotBlank() && amt > 0.0) {
-                        onSave(type, person.trim(), amt, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
-                    }
-                },
-                onDelete = onDelete
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
+        UrpModalActionBar(
+            saveLabel = if (existing == null) "Save Record" else "Update Record",
+            saveEnabled = person.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
+            onSave = {
+                val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
+                val set = settledStr.toDoubleOrNull() ?: 0.0
+                if (person.isNotBlank() && amt > 0.0) {
+                    onSave(type, person.trim(), amt, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
+                }
+            },
+            onDelete = onDelete
+        )
     }
 }
 
@@ -343,25 +339,23 @@ fun RepayDebtModal(
     var payStr by remember { mutableStateOf(remaining.toString()) }
     var accountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            UrpModalHeader(
-                title = "Record Repayment",
-                subtitle = debt.personName,
-                icon = Icons.Default.Handshake,
-                iconTint = colors.primary,
-                iconBg = colors.primarySubtle,
-                onDismiss = onDismiss
-            )
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = "Record Repayment",
+            subtitle = debt.personName,
+            icon = Icons.Default.Handshake,
+            iconTint = colors.primary,
+            iconBg = colors.primarySubtle,
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             UrpAmountInputCard(
                 label = "Payment Amount",
                 value = payStr,
                 onValueChange = { payStr = it },
-                accentColor = colors.primary
+                accentColor = colors.primary,
+                inlineDialer = true
             )
             DropdownSelector(
                 label = "Linked Account (optional)",
@@ -369,15 +363,19 @@ fun RepayDebtModal(
                 options = listOf("" to "None (no transaction)") + accounts.map { it.id to it.name },
                 onSelect = { accountId = it }
             )
-            UrpModalActionBar(
-                saveLabel = "Record Payment",
-                saveEnabled = (payStr.toDoubleOrNull() ?: 0.0) > 0.0,
-                onSave = {
-                    val amt = payStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                    if (amt > 0.0) onConfirm(amt, accountId.takeIf { it.isNotBlank() })
-                }
+            Spacer(Modifier.weight(1f))
+            UrpAmountDialer(
+                amountText = payStr,
+                onAmountChange = { payStr = it }
             )
-            Spacer(Modifier.height(12.dp))
         }
+        UrpModalActionBar(
+            saveLabel = "Record Payment",
+            saveEnabled = (payStr.toDoubleOrNull() ?: 0.0) > 0.0,
+            onSave = {
+                val amt = payStr.toDoubleOrNull() ?: return@UrpModalActionBar
+                if (amt > 0.0) onConfirm(amt, accountId.takeIf { it.isNotBlank() })
+            }
+        )
     }
 }

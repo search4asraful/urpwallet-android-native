@@ -75,6 +75,7 @@ import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpPinDialer
@@ -526,26 +527,19 @@ fun SettingsScreen(
 
     if (showPinDialog) {
         var pinInput by remember { mutableStateOf("") }
-        ModalBottomSheet(
-            onDismissRequest = { showPinDialog = false },
-            containerColor = colors.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+        UrpFullScreenModal(onDismiss = { showPinDialog = false }) {
+            UrpModalHeader(
+                title = if (state.pinEnabled) "Disable Master PIN" else "Set Master PIN",
+                subtitle = if (state.pinEnabled) "Enter your 4-digit PIN to disable lock" else "Choose a 4-digit numeric PIN",
+                icon = Icons.Default.Lock,
+                iconTint = colors.primary,
+                iconBg = colors.primarySubtle,
+                onDismiss = { showPinDialog = false }
+            )
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
             ) {
-                UrpModalHeader(
-                    title = if (state.pinEnabled) "Disable Master PIN" else "Set Master PIN",
-                    subtitle = if (state.pinEnabled) "Enter your 4-digit PIN to disable lock" else "Choose a 4-digit numeric PIN",
-                    icon = Icons.Default.Lock,
-                    iconTint = colors.primary,
-                    iconBg = colors.primarySubtle,
-                    onDismiss = { showPinDialog = false }
-                )
                 UrpPinDialer(
                     pin = pinInput,
                     onPinChange = { pinInput = it },
@@ -554,7 +548,6 @@ fun SettingsScreen(
                         showPinDialog = false
                     }
                 )
-                Spacer(Modifier.height(16.dp))
             }
         }
     }
@@ -635,23 +628,20 @@ fun GDriveConfigSheet(
     var frequency by remember { mutableStateOf(g.frequency) }
     var retention by remember { mutableStateOf(g.retentionCount.toString()) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = "Google Drive Sync",
+            subtitle = "Automated ledger snapshot backups",
+            icon = Icons.Default.CloudUpload,
+            iconTint = colors.info,
+            iconBg = colors.infoSubtle,
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpModalHeader(
-                title = "Google Drive Sync",
-                subtitle = "Automated ledger snapshot backups",
-                icon = Icons.Default.CloudUpload,
-                iconTint = colors.info,
-                iconBg = colors.infoSubtle,
-                onDismiss = onDismiss
-            )
             OutlinedTextField(value = clientId, onValueChange = { clientId = it }, label = { Text("OAuth Client ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = clientSecret, onValueChange = { clientSecret = it }, label = { Text("OAuth Client Secret (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -673,12 +663,6 @@ fun GDriveConfigSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Button(
-                onClick = { onSave(clientId, clientSecret, autoBackup, frequency, retention.toIntOrNull() ?: 10) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-            ) { Text("Save Settings", fontWeight = FontWeight.SemiBold) }
-
             if (g.accessToken.isNotBlank()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onBackupNow, enabled = !state.isSyncing, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Backup Now") }
@@ -692,7 +676,11 @@ fun GDriveConfigSheet(
                 }
                 TextButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
         }
+        UrpModalActionBar(
+            saveLabel = "Save Settings",
+            onSave = { onSave(clientId, clientSecret, autoBackup, frequency, retention.toIntOrNull() ?: 10) }
+        )
     }
 }

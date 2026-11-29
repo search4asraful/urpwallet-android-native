@@ -31,6 +31,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,10 +43,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.search4asraful.urpwallet.data.model.BillWithDetails
 import io.github.search4asraful.urpwallet.data.model.TransactionType
+import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.ConfirmPayBillDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.SectionHeader
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
@@ -58,6 +65,7 @@ import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
 fun DashboardScreen(
     state: WalletUiState,
     onQuickAddTransaction: (TransactionType) -> Unit,
+    onEditTransaction: (TransactionWithDetails) -> Unit,
     onNavigateToTransactions: () -> Unit,
     onNavigateToBills: () -> Unit,
     onNavigateToBudgets: () -> Unit,
@@ -67,6 +75,7 @@ fun DashboardScreen(
     val colors = LocalUrpColors.current
     val curr = state.baseCurrency
     val priv = state.privacyMode
+    var payingBill by remember { mutableStateOf<BillWithDetails?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -275,7 +284,7 @@ fun DashboardScreen(
                                 color = if (item.bill.billType == TransactionType.INCOME) colors.primary else colors.textPrimary
                             )
                             FilledTonalButton(
-                                onClick = { onPayBill(item.bill.id) },
+                                onClick = { payingBill = item },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) { Text("Pay", style = MaterialTheme.typography.labelMedium) }
@@ -303,7 +312,7 @@ fun DashboardScreen(
             items(recentTxs, key = { "dash_tx_${it.transaction.id}" }) { item ->
                 val tx = item.transaction
                 val iconTint = parseHexColor(item.categoryColor, colors.primary)
-                UrpCard {
+                UrpCard(onClick = { onEditTransaction(item) }) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
@@ -356,8 +365,19 @@ fun DashboardScreen(
                 }
             }
         }
+    }
 
-        item { Spacer(Modifier.height(72.dp)) }
+    payingBill?.let { item ->
+        ConfirmPayBillDialog(
+            billName = item.bill.name,
+            billTypeLabel = item.bill.billType.displayName.lowercase(),
+            formattedAmount = CurrencyManager.formatCurrency(item.bill.amount, curr, false),
+            onConfirm = {
+                onPayBill(item.bill.id)
+                payingBill = null
+            },
+            onDismiss = { payingBill = null }
+        )
     }
 }
 

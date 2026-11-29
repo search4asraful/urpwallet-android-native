@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +54,13 @@ import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
+import io.github.search4asraful.urpwallet.ui.components.ConfirmPayBillDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerField
+import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
@@ -76,6 +80,7 @@ fun BillsScreen(
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<BillWithDetails?>(null) }
     var deleting by remember { mutableStateOf<BillWithDetails?>(null) }
+    var paying by remember { mutableStateOf<BillWithDetails?>(null) }
     val today = remember { LocalDate.now().toString() }
 
     LazyColumn(
@@ -127,11 +132,17 @@ fun BillsScreen(
                                 }
                             }
                             Text(
-                                "Next: ${DateFormatUtils.formatDate(b.nextDate, state.dateFormat)} • ${b.frequency.displayName} • ${item.accountName ?: ""}",
+                                "${b.frequency.displayName} • ${item.accountName ?: ""}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "Next: ${DateFormatUtils.formatDate(b.nextDate, state.dateFormat)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                                maxLines = 1
                             )
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -142,7 +153,7 @@ fun BillsScreen(
                             )
                             if (b.isActive) {
                                 FilledTonalButton(
-                                    onClick = { onPayBill(b.id) },
+                                    onClick = { paying = item },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                     shape = RoundedCornerShape(10.dp)
                                 ) { Text("Pay Now", style = MaterialTheme.typography.labelMedium) }
@@ -194,6 +205,19 @@ fun BillsScreen(
             onDismiss = { deleting = null }
         )
     }
+
+    paying?.let { item ->
+        ConfirmPayBillDialog(
+            billName = item.bill.name,
+            billTypeLabel = item.bill.billType.displayName.lowercase(),
+            formattedAmount = CurrencyManager.formatCurrency(item.bill.amount, state.baseCurrency, false),
+            onConfirm = {
+                onPayBill(item.bill.id)
+                paying = null
+            },
+            onDismiss = { paying = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -223,23 +247,20 @@ fun BillFormModal(
     val activeAccent = if (billType == TransactionType.INCOME) colors.primary else colors.info
     val activeBg = if (billType == TransactionType.INCOME) colors.primarySubtle else colors.infoSubtle
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-    ) {
+    UrpFullScreenModal(onDismiss = onDismiss) {
+        UrpModalHeader(
+            title = if (existing == null) "New Recurring Bill" else "Edit Recurring Bill",
+            subtitle = "Automate recurring bills & subscriptions",
+            icon = Icons.AutoMirrored.Filled.ReceiptLong,
+            iconTint = activeAccent,
+            iconBg = activeBg,
+            onDismiss = onDismiss
+        )
+        Spacer(Modifier.height(14.dp))
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpModalHeader(
-                title = if (existing == null) "New Recurring Bill" else "Edit Recurring Bill",
-                subtitle = "Automate recurring bills & subscriptions",
-                icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                iconTint = activeAccent,
-                iconBg = activeBg,
-                onDismiss = onDismiss
-            )
             UrpSegmentedSelector(
                 options = listOf(TransactionType.EXPENSE to "Expense", TransactionType.INCOME to "Income"),
                 selected = billType,
@@ -289,18 +310,18 @@ fun BillFormModal(
                 Switch(checked = isActive, onCheckedChange = { isActive = it })
             }
 
-            UrpModalActionBar(
-                saveLabel = if (existing == null) "Create Bill" else "Update Bill",
-                saveEnabled = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0 && accountId.isNotBlank(),
-                onSave = {
-                    val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                    if (name.isNotBlank() && amt > 0.0 && accountId.isNotBlank()) {
-                        onSave(name.trim(), amt, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, autoRecord, isActive)
-                    }
-                },
-                onDelete = onDelete
-            )
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
         }
+        UrpModalActionBar(
+            saveLabel = if (existing == null) "Create Bill" else "Update Bill",
+            saveEnabled = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0 && accountId.isNotBlank(),
+            onSave = {
+                val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
+                if (name.isNotBlank() && amt > 0.0 && accountId.isNotBlank()) {
+                    onSave(name.trim(), amt, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, autoRecord, isActive)
+                }
+            },
+            onDelete = onDelete
+        )
     }
 }

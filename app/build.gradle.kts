@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.search4asraful.urpwallet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.7"
+        versionCode = 2
+        versionName = "0.1.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appAuthRedirectScheme"] = "io.github.search4asraful.urpwallet"
@@ -22,6 +22,7 @@ android {
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
