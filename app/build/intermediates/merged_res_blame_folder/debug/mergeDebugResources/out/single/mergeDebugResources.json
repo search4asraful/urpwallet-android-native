@@ -1,0 +1,74 @@
+[
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_noto_sans_bengali_bold.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/noto_sans_bengali_bold.ttf"
+    },
+    {
+        "merged": "io.github.search4asraful.urpwallet.app-debug-71:/font_jetbrains_mono_medium.ttf.flat",
+        "source": "io.github.search4asraful.urpwallet.app-main-73:/font/jetbrains_mono_medium.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_inter_bold.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/inter_bold.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/drawable_app_logo.png.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/drawable/app_logo.png"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/mipmap-xxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_inter_semibold.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/inter_semibold.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "io.github.search4asraful.urpwallet.app-debug-71:/font_jetbrains_mono_semibold.ttf.flat",
+        "source": "io.github.search4asraful.urpwallet.app-main-73:/font/jetbrains_mono_semibold.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_plus_jakarta_sans_semibold.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/plus_jakarta_sans_semibold.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_inter_regular.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/inter_regular.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_plus_jakarta_sans_bold.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/plus_jakarta_sans_bold.ttf"
+    },
+    {
+        "merged": "io.github.search4asraful.urpwallet.app-debug-71:/font_jetbrains_mono_regular.ttf.flat",
+        "source": "io.github.search4asraful.urpwallet.app-main-73:/font/jetbrains_mono_regular.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_noto_sans_bengali_regular.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/noto_sans_bengali_regular.ttf"
+    },
+    {
+        "merged": "io.github.search4asraful.urpwallet.app-debug-71:/font_jetbrains_mono_bold.ttf.flat",
+        "source": "io.github.search4asraful.urpwallet.app-main-73:/font/jetbrains_mono_bold.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/xml_file_paths.xml.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/xml/file_paths.xml"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_inter_medium.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/inter_medium.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_plus_jakarta_sans_medium.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/plus_jakarta_sans_medium.ttf"
+    },
+    {
+        "merged": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-debug-71:/font_plus_jakarta_sans_regular.ttf.flat",
+        "source": "/home/asraful/.gradle/daemon/8.10.2/io.github.search4asraful.urpwallet.app-main-73:/font/plus_jakarta_sans_regular.ttf"
+    }
+]

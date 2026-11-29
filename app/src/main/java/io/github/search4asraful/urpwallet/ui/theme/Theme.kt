@@ -1,0 +1,252 @@
+package io.github.search4asraful.urpwallet.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import io.github.search4asraful.urpwallet.R
+
+val PlusJakartaSansFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
+)
+
+object UrpTextStyles {
+    val amountHero = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.75).sp,
+        fontFeatureSettings = "tnum"
+    )
+    val amountLarge = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp,
+        fontFeatureSettings = "tnum"
+    )
+    val amountMedium = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.2).sp,
+        fontFeatureSettings = "tnum"
+    )
+    val amountSmall = TextStyle(
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontFeatureSettings = "tnum"
+    )
+}
+
+@Immutable
+data class UrpColors(
+    val isDark: Boolean,
+    val background: Color,
+    val surface: Color,
+    val surfaceHover: Color,
+    val surfaceSubtle: Color,
+    val border: Color,
+    val borderStrong: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val primary: Color,
+    val primaryHover: Color,
+    val primarySubtle: Color,
+    val inputBackground: Color,
+    val inputBorder: Color,
+    val danger: Color,
+    val dangerSubtle: Color,
+    val info: Color,
+    val infoSubtle: Color,
+    val warning: Color,
+    val warningSubtle: Color,
+    val purple: Color,
+    val accent: Color
+)
+
+fun colorsForMode(mode: Int): UrpColors = when (mode) {
+    0 -> UrpColors( // Light
+        isDark = false,
+        background = Color(0xFFECEFF4),
+        surface = Color(0xFFF5F7FA),
+        surfaceHover = Color(0xFFEAEFF6),
+        surfaceSubtle = Color(0xFFE5EAF2),
+        border = Color(0xFFD8E0EC),
+        borderStrong = Color(0xFFC2CDDE),
+        textPrimary = Color(0xFF0F172A),
+        textSecondary = Color(0xFF334155),
+        textMuted = Color(0xFF64748B),
+        primary = Color(0xFF10B981),
+        primaryHover = Color(0xFF059669),
+        primarySubtle = Color(0xFFE2F7EE),
+        inputBackground = Color(0xFFF5F7FA),
+        inputBorder = Color(0xFFCBD5E1),
+        danger = Color(0xFFF43F5E),
+        dangerSubtle = Color(0xFFFFF1F2),
+        info = Color(0xFF0284C7),
+        infoSubtle = Color(0xFFF0F9FF),
+        warning = Color(0xFFF59E0B),
+        warningSubtle = Color(0xFFFFFBEB),
+        purple = Color(0xFF8B5CF6),
+        accent = Color(0xFF8B5CF6)
+    )
+    2 -> UrpColors( // Midnight OLED
+        isDark = true,
+        background = Color(0xFF000000),
+        surface = Color(0xFF0A0A0E),
+        surfaceHover = Color(0xFF121218),
+        surfaceSubtle = Color(0xFF15151C),
+        border = Color(0xFF1E1E26),
+        borderStrong = Color(0xFF2E2E3A),
+        textPrimary = Color(0xFFE2E8F0),
+        textSecondary = Color(0xFFCBD5E1),
+        textMuted = Color(0xFF94A3B8),
+        primary = Color(0xFF10B981),
+        primaryHover = Color(0xFF059669),
+        primarySubtle = Color(0xFF052E16),
+        inputBackground = Color(0xFF050507),
+        inputBorder = Color(0xFF1E1E26),
+        danger = Color(0xFFF43F5E),
+        dangerSubtle = Color(0xFF3B0312),
+        info = Color(0xFF38BDF8),
+        infoSubtle = Color(0xFF051F31),
+        warning = Color(0xFFFBBF24),
+        warningSubtle = Color(0xFF301202),
+        purple = Color(0xFFA78BFA),
+        accent = Color(0xFFA78BFA)
+    )
+    3 -> UrpColors( // Emerald Forest
+        isDark = true,
+        background = Color(0xFF06110D),
+        surface = Color(0xFF0B1C16),
+        surfaceHover = Color(0xFF10271E),
+        surfaceSubtle = Color(0xFF0F241C),
+        border = Color(0xFF183B2D),
+        borderStrong = Color(0xFF21523E),
+        textPrimary = Color(0xFFD1FAE5),
+        textSecondary = Color(0xFFA7F3D0),
+        textMuted = Color(0xFF6EE7B7),
+        primary = Color(0xFF34D399),
+        primaryHover = Color(0xFF10B981),
+        primarySubtle = Color(0xFF0B291D),
+        inputBackground = Color(0xFF081611),
+        inputBorder = Color(0xFF183B2D),
+        danger = Color(0xFFFB7185),
+        dangerSubtle = Color(0xFF30030E),
+        info = Color(0xFF38BDF8),
+        infoSubtle = Color(0xFF05232A),
+        warning = Color(0xFFFBBF24),
+        warningSubtle = Color(0xFF2E1903),
+        purple = Color(0xFFA78BFA),
+        accent = Color(0xFF34D399)
+    )
+    else -> UrpColors( // 1: Dark Obsidian
+        isDark = true,
+        background = Color(0xFF090B10),
+        surface = Color(0xFF121620),
+        surfaceHover = Color(0xFF181D2A),
+        surfaceSubtle = Color(0xFF171C28),
+        border = Color(0xFF232938),
+        borderStrong = Color(0xFF323A4F),
+        textPrimary = Color(0xFFE2E8F0),
+        textSecondary = Color(0xFFCBD5E1),
+        textMuted = Color(0xFF94A3B8),
+        primary = Color(0xFF10B981),
+        primaryHover = Color(0xFF059669),
+        primarySubtle = Color(0xFF064E3B),
+        inputBackground = Color(0xFF0D1017),
+        inputBorder = Color(0xFF232938),
+        danger = Color(0xFFF43F5E),
+        dangerSubtle = Color(0xFF4C0519),
+        info = Color(0xFF38BDF8),
+        infoSubtle = Color(0xFF082F49),
+        warning = Color(0xFFFBBF24),
+        warningSubtle = Color(0xFF451A03),
+        purple = Color(0xFFA78BFA),
+        accent = Color(0xFFA78BFA)
+    )
+}
+
+val LocalUrpColors = staticCompositionLocalOf { colorsForMode(1) }
+
+@Composable
+fun UrpWalletTheme(
+    themeMode: Int = 1,
+    content: @Composable () -> Unit
+) {
+    val urpColors = colorsForMode(themeMode)
+    val colorScheme = if (urpColors.isDark) {
+        darkColorScheme(
+            primary = urpColors.primary,
+            onPrimary = Color(0xFFF1F5F9),
+            secondary = urpColors.accent,
+            background = urpColors.background,
+            onBackground = urpColors.textPrimary,
+            surface = urpColors.surface,
+            onSurface = urpColors.textPrimary,
+            surfaceVariant = urpColors.surfaceSubtle,
+            onSurfaceVariant = urpColors.textSecondary,
+            outline = urpColors.border,
+            error = urpColors.danger
+        )
+    } else {
+        lightColorScheme(
+            primary = urpColors.primary,
+            onPrimary = Color(0xFFF1F5F9),
+            secondary = urpColors.accent,
+            background = urpColors.background,
+            onBackground = urpColors.textPrimary,
+            surface = urpColors.surface,
+            onSurface = urpColors.textPrimary,
+            surfaceVariant = urpColors.surfaceSubtle,
+            onSurfaceVariant = urpColors.textSecondary,
+            outline = urpColors.border,
+            error = urpColors.danger
+        )
+    }
+
+    val defaultTypo = Typography()
+    val typography = Typography(
+        displayLarge = defaultTypo.displayLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.5).sp),
+        headlineLarge = defaultTypo.headlineLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.5).sp),
+        headlineMedium = defaultTypo.headlineMedium.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.25).sp),
+        headlineSmall = defaultTypo.headlineSmall.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.2).sp),
+        titleLarge = defaultTypo.titleLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.15).sp),
+        titleMedium = defaultTypo.titleMedium.copy(fontFamily = PlusJakartaSansFontFamily),
+        titleSmall = defaultTypo.titleSmall.copy(fontFamily = PlusJakartaSansFontFamily),
+        bodyLarge = defaultTypo.bodyLarge.copy(fontFamily = PlusJakartaSansFontFamily),
+        bodyMedium = defaultTypo.bodyMedium.copy(fontFamily = PlusJakartaSansFontFamily),
+        bodySmall = defaultTypo.bodySmall.copy(fontFamily = PlusJakartaSansFontFamily),
+        labelLarge = defaultTypo.labelLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontWeight = FontWeight.Medium),
+        labelMedium = defaultTypo.labelMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontWeight = FontWeight.Medium),
+        labelSmall = defaultTypo.labelSmall.copy(fontFamily = PlusJakartaSansFontFamily)
+    )
+
+    CompositionLocalProvider(LocalUrpColors provides urpColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = typography,
+            content = content
+        )
+    }
+}

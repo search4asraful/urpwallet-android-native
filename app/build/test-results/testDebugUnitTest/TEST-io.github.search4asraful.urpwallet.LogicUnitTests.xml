@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="io.github.search4asraful.urpwallet.LogicUnitTests" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-11-29T15:25:13" hostname="neixorida" time="0.168">
+  <properties/>
+  <testcase name="testMetricsNetWorthAndCashFlow" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.151"/>
+  <testcase name="testCurrencyFormattingAndPrivacy" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.005"/>
+  <testcase name="testDateFormattingAndParsing" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.002"/>
+  <testcase name="testDaysInMonthAndRemaining" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.001"/>
+  <testcase name="testTime12hFormatting" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.004"/>
+  <testcase name="testUpdateVersionComparison" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.001"/>
+  <testcase name="testSafeToSpendCalculation" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.003"/>
+  <testcase name="testSafeToSpendOverBudget" classname="io.github.search4asraful.urpwallet.LogicUnitTests" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

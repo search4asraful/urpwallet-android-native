@@ -1,0 +1,22 @@
+R_DEF: Internal format may change without notice
+local
+drawable app_logo
+font inter_bold
+font inter_medium
+font inter_regular
+font inter_semibold
+font jetbrains_mono_bold
+font jetbrains_mono_medium
+font jetbrains_mono_regular
+font jetbrains_mono_semibold
+font noto_sans_bengali_bold
+font noto_sans_bengali_regular
+font plus_jakarta_sans_bold
+font plus_jakarta_sans_medium
+font plus_jakarta_sans_regular
+font plus_jakarta_sans_semibold
+mipmap ic_launcher
+mipmap ic_launcher_round
+string app_name
+style Theme.UrpWallet
+xml file_paths

@@ -1,0 +1,153 @@
+package io.github.search4asraful.urpwallet
+
+import io.github.search4asraful.urpwallet.data.model.Account
+import io.github.search4asraful.urpwallet.data.model.AccountType
+import io.github.search4asraful.urpwallet.data.model.Budget
+import io.github.search4asraful.urpwallet.data.model.BudgetPeriod
+import io.github.search4asraful.urpwallet.data.model.BudgetWithProgress
+import io.github.search4asraful.urpwallet.data.model.PaymentType
+import io.github.search4asraful.urpwallet.data.model.Transaction
+import io.github.search4asraful.urpwallet.data.model.TransactionStatus
+import io.github.search4asraful.urpwallet.data.model.TransactionType
+import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
+import io.github.search4asraful.urpwallet.logic.CurrencyManager
+import io.github.search4asraful.urpwallet.logic.DateFormatUtils
+import io.github.search4asraful.urpwallet.logic.MetricsCalculator
+import io.github.search4asraful.urpwallet.logic.SafeToSpendCalculator
+import io.github.search4asraful.urpwallet.sync.UpdateChecker
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class LogicUnitTests {
+
+    @Test
+    fun testDaysInMonthAndRemaining() {
+        val oct25 = LocalDate.of(2026, 10, 25)
+        assertEquals(31, SafeToSpendCalculator.daysInMonth(oct25))
+        assertEquals(7, SafeToSpendCalculator.daysRemainingInMonth(oct25))
+
+        val oct31 = LocalDate.of(2026, 10, 31)
+        assertEquals(1, SafeToSpendCalculator.daysRemainingInMonth(oct31))
+
+        val febLeap = LocalDate.of(2024, 2, 10)
+        assertEquals(29, SafeToSpendCalculator.daysInMonth(febLeap))
+        assertEquals(20, SafeToSpendCalculator.daysRemainingInMonth(febLeap))
+
+        val febNonLeap = LocalDate.of(2025, 2, 1)
+        assertEquals(28, SafeToSpendCalculator.daysInMonth(febNonLeap))
+        assertEquals(28, SafeToSpendCalculator.daysRemainingInMonth(febNonLeap))
+    }
+
+    @Test
+    fun testSafeToSpendCalculation() {
+        val oct25 = LocalDate.of(2026, 10, 25)
+        val budgets = listOf(
+            BudgetWithProgress(
+                budget = Budget("b1", "Food", 500.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                spent = 220.0, remaining = 280.0, spentPercentage = 44.0, categoryName = "Food"
+            ),
+            BudgetWithProgress(
+                budget = Budget("b2", "Entertainment", 140.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                spent = 70.0, remaining = 70.0, spentPercentage = 50.0, categoryName = "Fun"
+            )
+        )
+
+        val result = SafeToSpendCalculator.calculateSafeToSpend(budgets, oct25)
+        assertEquals(640.0, result.totalBudgeted, 0.001)
+        assertEquals(290.0, result.totalSpent, 0.001)
+        assertEquals(350.0, result.totalRemaining, 0.001)
+        assertEquals(7, result.daysLeftInMonth)
+        assertEquals(50.0, result.dailySafeToSpend, 0.001)
+        assertFalse(result.isOverBudget)
+        assertEquals(40.0, result.budgetPacing[0].dailySafeToSpend, 0.001)
+        assertEquals(10.0, result.budgetPacing[1].dailySafeToSpend, 0.001)
+    }
+
+    @Test
+    fun testSafeToSpendOverBudget() {
+        val oct25 = LocalDate.of(2026, 10, 25)
+        val budgets = listOf(
+            BudgetWithProgress(
+                budget = Budget("b1", "Shopping", 200.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                spent = 250.0, remaining = -50.0, spentPercentage = 125.0
+            )
+        )
+        val result = SafeToSpendCalculator.calculateSafeToSpend(budgets, oct25)
+        assertEquals(0.0, result.dailySafeToSpend, 0.001)
+        assertTrue(result.isOverBudget)
+        assertEquals(-50.0, result.totalRemaining, 0.001)
+    }
+
+    @Test
+    fun testCurrencyFormattingAndPrivacy() {
+        assertEquals("$1,250.50", CurrencyManager.formatCurrency(1250.50, "USD", false))
+        assertEquals("-$385.40", CurrencyManager.formatCurrency(-385.40, "USD", false))
+        assertEquals("€0.00", CurrencyManager.formatCurrency(0.0, "EUR", false))
+        assertEquals("¥15,000", CurrencyManager.formatCurrency(15000.0, "JPY", false))
+        assertEquals("৳450.00", CurrencyManager.formatCurrency(450.0, "BDT", false))
+        assertEquals("99.99 XYZ", CurrencyManager.formatCurrency(99.99, "XYZ", false))
+        assertEquals("******", CurrencyManager.formatCurrency(5240.50, "USD", true))
+        assertEquals(108.0, CurrencyManager.convertCurrency(100.0, "EUR", "USD"), 0.01)
+    }
+
+    @Test
+    fun testDateFormattingAndParsing() {
+        assertEquals("2026-10-29", DateFormatUtils.formatDate("2026-10-29", "YYYY-MM-DD"))
+        assertEquals("29/10/2026", DateFormatUtils.formatDate("2026-10-29", "DD/MM/YYYY"))
+        assertEquals("10/29/2026", DateFormatUtils.formatDate("2026-10-29", "MM/DD/YYYY"))
+        assertEquals("", DateFormatUtils.formatDate("", "DD/MM/YYYY"))
+
+        assertEquals(LocalDate.of(2026, 10, 29), DateFormatUtils.parseDateInput("29/10/2026", "DD/MM/YYYY").getOrNull())
+        assertEquals(LocalDate.of(2026, 10, 29), DateFormatUtils.parseDateInput("2026-10-29", "DD/MM/YYYY").getOrNull())
+        assertTrue(DateFormatUtils.parseDateInput("invalid", "YYYY-MM-DD").isFailure)
+    }
+
+    @Test
+    fun testMetricsNetWorthAndCashFlow() {
+        val accounts = listOf(
+            Account("a1", "Checking", AccountType.BANK, "USD", 5200.0, "", "", false, "", ""),
+            Account("a2", "Credit", AccountType.CREDIT_CARD, "USD", -350.0, "", "", false, "", ""),
+            Account("a3", "Old", AccountType.SAVINGS, "USD", 2000.0, "", "", true, "", "")
+        )
+        assertEquals(4850.0, MetricsCalculator.calculateNetWorth(accounts, "USD"), 0.01)
+
+        val txs = listOf(
+            TransactionWithDetails(
+                Transaction("tx1", "a1", null, "c1", TransactionType.INCOME, 4000.0, "USD", "2026-10-01", "14:30", null, null, TransactionStatus.CLEARED, PaymentType.TRANSFER, "")
+            ),
+            TransactionWithDetails(
+                Transaction("tx2", "a1", null, "c2", TransactionType.EXPENSE, 1000.0, "USD", "2026-10-05", null, null, null, TransactionStatus.CLEARED, PaymentType.DEBIT_CARD, "")
+            )
+        )
+        val cf = MetricsCalculator.calculateCashFlow(txs, "2026-10", "USD")
+        assertEquals(4000.0, cf.income, 0.01)
+        assertEquals(1000.0, cf.expense, 0.01)
+        assertEquals(3000.0, cf.netDelta, 0.01)
+        assertEquals(75.0, cf.savingsRate, 0.01)
+
+        assertNotNull(txs[0].transaction.localDateTime())
+        assertNull(txs[0].transaction.copy(date = "bad").localDateTime())
+    }
+
+    @Test
+    fun testUpdateVersionComparison() {
+        assertTrue(UpdateChecker.isNewerVersion("v0.1.8", "0.1.7"))
+        assertTrue(UpdateChecker.isNewerVersion("v0.2.0", "0.1.9"))
+        assertFalse(UpdateChecker.isNewerVersion("v0.1.7", "0.1.7"))
+        assertFalse(UpdateChecker.isNewerVersion("v0.1.6", "0.1.7"))
+    }
+
+    @Test
+    fun testTime12hFormatting() {
+        assertEquals("12:05 AM", DateFormatUtils.formatTime12h("00:05"))
+        assertEquals("9:15 AM", DateFormatUtils.formatTime12h("09:15"))
+        assertEquals("12:00 PM", DateFormatUtils.formatTime12h("12:00"))
+        assertEquals("2:30 PM", DateFormatUtils.formatTime12h("14:30"))
+        assertEquals("", DateFormatUtils.formatTime12h(""))
+    }
+}
