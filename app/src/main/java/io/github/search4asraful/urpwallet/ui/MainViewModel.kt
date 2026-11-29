@@ -108,6 +108,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshAll(checkLock = true)
         refreshExchangeRatesIfNeeded()
         processDueAutoBills()
+        checkReleaseSilently()
+    }
+
+    private fun checkReleaseSilently() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<UrpWalletApp>()
+            val currentVersion = runCatching {
+                app.packageManager.getPackageInfo(app.packageName, 0).versionName
+            }.getOrNull() ?: "0.1.8"
+            UpdateChecker.checkLatestRelease(currentVersion).onSuccess { res ->
+                if (res.isUpdateAvailable) {
+                    io.github.search4asraful.urpwallet.sync.UrpNotificationHelper.notifyNewRelease(
+                        app,
+                        res.latestVersion,
+                        res.downloadUrl
+                    )
+                }
+            }
+        }
     }
 
     fun dismissToast() {
@@ -130,13 +149,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun processDueAutoBills() {
         viewModelScope.launch(Dispatchers.IO) {
-            val today = LocalDate.now(ZoneOffset.UTC).toString()
-            val dueBills = container.billRepository.listBills(activeOnly = true)
-                .filter { it.bill.autoRecord && it.bill.nextDate <= today }
-            if (dueBills.isNotEmpty()) {
-                dueBills.forEach { b ->
-                    runCatching { container.billRepository.executeBillPayment(b.bill.id) }
-                }
+            val recorded = container.billRepository.processDueAutoBillsDetailed()
+            if (recorded.isNotEmpty()) {
+                io.github.search4asraful.urpwallet.sync.UrpNotificationHelper.notifyAutoRecordedBills(
+                    getApplication(),
+                    recorded
+                )
                 withContext(Dispatchers.Main) { refreshAll() }
             }
         }

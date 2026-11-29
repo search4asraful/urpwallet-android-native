@@ -13,6 +13,7 @@ import io.github.search4asraful.urpwallet.data.repository.SettingsRepository
 import io.github.search4asraful.urpwallet.data.repository.TransactionRepository
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.sync.GDriveSyncManager
+import io.github.search4asraful.urpwallet.sync.RecurringBillsWorker
 import java.io.File
 
 class AppContainer(context: Context) {
@@ -40,5 +41,6 @@ class UrpWalletApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         CurrencyManager.loadCachedRates(container.exchangeRatesFile)
+        RecurringBillsWorker.schedule(this)
     }
 }

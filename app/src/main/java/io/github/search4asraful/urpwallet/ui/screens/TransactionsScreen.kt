@@ -105,6 +105,7 @@ import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.UrpTimePickerDialog
+import io.github.search4asraful.urpwallet.ui.components.evaluateAmountExpression
 import io.github.search4asraful.urpwallet.ui.components.iconForName
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -639,160 +640,132 @@ fun TransactionFormModal(
     }
     val accCurrency = accounts.firstOrNull { it.id == accountId }?.currency ?: "BDT"
 
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    val scope = rememberCoroutineScope()
-
     UrpFullScreenModal(onDismiss = onDismiss) {
         UrpModalHeader(
             title = if (existing == null) "New Transaction" else "Edit Transaction",
-            subtitle = if (pagerState.currentPage == 0) "Step 1/2 • Amount & Account (swipe for details)" else "Step 2/2 • Date, Payee & Note",
+            subtitle = "Record income, expense or transfer",
             icon = Icons.AutoMirrored.Filled.ReceiptLong,
             iconTint = activeAccent,
             iconBg = activeBg,
             onDismiss = onDismiss
         )
-        Spacer(Modifier.height(10.dp))
-        UrpSegmentedSelector(
-            options = listOf(0 to "Amount & Dialer", 1 to "Details & Date"),
-            selected = pagerState.currentPage,
-            onSelect = { page -> scope.launch { pagerState.animateScrollToPage(page) } },
-            activeColor = colors.primary
-        )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
 
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        ) { page ->
-            if (page == 0) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    UrpSegmentedSelector(
-                        options = TransactionType.entries.map { it to it.displayName },
-                        selected = txType,
-                        onSelect = { txType = it },
-                        activeColor = activeAccent
-                    )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            UrpSegmentedSelector(
+                options = TransactionType.entries.map { it to it.displayName },
+                selected = txType,
+                onSelect = { txType = it },
+                activeColor = activeAccent
+            )
 
-                    UrpAmountInputCard(
-                        label = "Amount",
-                        value = amountStr,
-                        onValueChange = { amountStr = it },
-                        currencySymbol = CurrencyManager.getCurrencySymbol(accCurrency),
-                        accentColor = activeAccent,
-                        inlineDialer = true
-                    )
+            UrpAmountInputCard(
+                label = "Amount",
+                value = amountStr,
+                onValueChange = { amountStr = it },
+                currencySymbol = CurrencyManager.getCurrencySymbol(accCurrency),
+                accentColor = activeAccent
+            )
 
-                    DropdownSelector(
-                        label = if (txType == TransactionType.TRANSFER) "From Account" else "Account",
-                        selectedText = accounts.firstOrNull { it.id == accountId }?.name ?: "Select account",
-                        options = accounts.map { it.id to "${it.name} (${it.currency})" },
-                        onSelect = { accountId = it }
-                    )
+            DropdownSelector(
+                label = if (txType == TransactionType.TRANSFER) "From Account" else "Account",
+                selectedText = accounts.firstOrNull { it.id == accountId }?.name ?: "Select account",
+                options = accounts.map { it.id to "${it.name} (${it.currency})" },
+                onSelect = { accountId = it }
+            )
 
-                    if (txType == TransactionType.TRANSFER) {
-                        DropdownSelector(
-                            label = "To Account",
-                            selectedText = accounts.firstOrNull { it.id == toAccountId }?.name ?: "Select destination",
-                            options = accounts.filter { it.id != accountId }.map { it.id to "${it.name} (${it.currency})" },
-                            onSelect = { toAccountId = it }
-                        )
-                    } else {
-                        val filteredCats = categories.filter {
-                            if (txType == TransactionType.INCOME) it.categoryType == CategoryType.INCOME
-                            else it.categoryType == CategoryType.EXPENSE
-                        }
-                        DropdownSelector(
-                            label = "Category",
-                            selectedText = filteredCats.firstOrNull { it.id == categoryId }?.name ?: "Uncategorized",
-                            options = listOf("" to "Uncategorized") + filteredCats.map { it.id to it.name },
-                            onSelect = { categoryId = it.ifBlank { null } }
-                        )
-                    }
-
-                    UrpAmountDialer(
-                        amountText = amountStr,
-                        onAmountChange = { amountStr = it }
-                    )
-                }
+            if (txType == TransactionType.TRANSFER) {
+                DropdownSelector(
+                    label = "To Account",
+                    selectedText = accounts.firstOrNull { it.id == toAccountId }?.name ?: "Select destination",
+                    options = accounts.filter { it.id != accountId }.map { it.id to "${it.name} (${it.currency})" },
+                    onSelect = { toAccountId = it }
+                )
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                val filteredCats = categories.filter {
+                    if (txType == TransactionType.INCOME) it.categoryType == CategoryType.INCOME
+                    else it.categoryType == CategoryType.EXPENSE
+                }
+                DropdownSelector(
+                    label = "Category",
+                    selectedText = filteredCats.firstOrNull { it.id == categoryId }?.name ?: "Uncategorized",
+                    options = listOf("" to "Uncategorized") + filteredCats.map { it.id to it.name },
+                    onSelect = { categoryId = it.ifBlank { null } }
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f).height(52.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showDatePicker = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f).height(52.dp)
-                        ) {
-                            Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(DateFormatUtils.formatDate(dateStr, dateFormat), maxLines = 1)
-                        }
-                        OutlinedButton(
-                            onClick = { showTimePicker = true },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(0.75f).height(52.dp)
-                        ) {
-                            Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(DateFormatUtils.formatTime12h(timeStr), maxLines = 1)
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = payee,
-                        onValueChange = { payee = it },
-                        label = { Text("Payee / Merchant") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (payeeSuggestions.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            payeeSuggestions.forEach { suggestion ->
-                                SuggestionChip(
-                                    onClick = { payee = suggestion },
-                                    label = { Text(suggestion) }
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        label = { Text("Note") },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    DropdownSelector(
-                        label = "Payment Method",
-                        selectedText = paymentType.displayName,
-                        options = PaymentType.entries.map { it.dbValue to it.displayName },
-                        onSelect = { paymentType = PaymentType.fromDb(it) }
-                    )
+                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(DateFormatUtils.formatDate(dateStr, dateFormat), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { showTimePicker = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(0.75f).height(52.dp)
+                ) {
+                    Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(DateFormatUtils.formatTime12h(timeStr), maxLines = 1)
                 }
             }
+
+            OutlinedTextField(
+                value = payee,
+                onValueChange = { payee = it },
+                label = { Text("Payee / Merchant") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (payeeSuggestions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    payeeSuggestions.forEach { suggestion ->
+                        SuggestionChip(
+                            onClick = { payee = suggestion },
+                            label = { Text(suggestion) }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Note") },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            DropdownSelector(
+                label = "Payment Method",
+                selectedText = paymentType.displayName,
+                options = PaymentType.entries.map { it.dbValue to it.displayName },
+                onSelect = { paymentType = PaymentType.fromDb(it) }
+            )
         }
 
         Spacer(Modifier.height(8.dp))
+        val resolvedAmount = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: 0.0
         UrpModalActionBar(
             saveLabel = if (existing == null) "Add Transaction" else "Update Transaction",
-            saveEnabled = (amountStr.toDoubleOrNull() ?: 0.0) > 0.0 && accountId.isNotBlank(),
+            saveEnabled = resolvedAmount > 0.0 && accountId.isNotBlank(),
             onSave = {
-                val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
+                val amt = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: return@UrpModalActionBar
                 if (amt <= 0.0 || accountId.isBlank()) return@UrpModalActionBar
                 onSave(
                     accountId,

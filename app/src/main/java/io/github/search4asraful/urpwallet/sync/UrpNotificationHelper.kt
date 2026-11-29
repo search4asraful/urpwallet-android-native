@@ -1,0 +1,139 @@
+package io.github.search4asraful.urpwallet.sync
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import io.github.search4asraful.urpwallet.MainActivity
+import io.github.search4asraful.urpwallet.R
+import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
+import io.github.search4asraful.urpwallet.logic.CurrencyManager
+
+/**
+ * Local notification helper for auto-recorded recurring bills and app release updates.
+ */
+object UrpNotificationHelper {
+    private const val CHANNEL_BILLS = "urpwallet_bills"
+    private const val CHANNEL_UPDATES = "urpwallet_updates"
+    private const val PREFS_NAME = "urpwallet_notifications"
+    private const val KEY_LAST_NOTIFIED_RELEASE = "last_notified_release"
+    private const val NOTIF_ID_BILLS_BASE = 2100
+    private const val NOTIF_ID_UPDATE = 2200
+
+    private fun ensureChannels(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (manager.getNotificationChannel(CHANNEL_BILLS) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_BILLS,
+                    "Recurring Bills",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Notifications when scheduled bills are automatically recorded"
+                }
+            )
+        }
+        if (manager.getNotificationChannel(CHANNEL_UPDATES) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_UPDATES,
+                    "App Updates",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Notifications when a new UrpWallet release is available"
+                }
+            )
+        }
+    }
+
+    private fun canNotify(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return false
+            }
+        }
+        return true
+    }
+
+    fun notifyAutoRecordedBills(context: Context, recorded: List<TransactionWithDetails>) {
+        if (recorded.isEmpty() || !canNotify(context)) return
+        ensureChannels(context)
+
+        val openAppIntent = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val title = if (recorded.size == 1) {
+            "Auto-Recorded: ${recorded.first().transaction.payee ?: "Recurring Bill"}"
+        } else {
+            "${recorded.size} Recurring Bills Auto-Recorded"
+        }
+
+        val body = if (recorded.size == 1) {
+            val tx = recorded.first().transaction
+            "${CurrencyManager.formatCurrency(tx.amount, tx.currency, false)} • ${recorded.first().accountName ?: "Account"}"
+        } else {
+            recorded.joinToString(", ") {
+                val tx = it.transaction
+                "${tx.payee ?: "Bill"} (${CurrencyManager.formatCurrency(tx.amount, tx.currency, false)})"
+            }
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_BILLS)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openAppIntent)
+            .setAutoCancel(true)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(
+                NOTIF_ID_BILLS_BASE + (System.currentTimeMillis() % 100).toInt(),
+                notification
+            )
+        }
+    }
+
+    fun notifyNewRelease(context: Context, latestVersion: String, downloadUrl: String) {
+        if (!canNotify(context)) return
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_LAST_NOTIFIED_RELEASE, null) == latestVersion) return
+
+        ensureChannels(context)
+
+        val viewIntent = PendingIntent.getActivity(
+            context,
+            1,
+            Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("UrpWallet v$latestVersion Available")
+            .setContentText("Tap to download the latest release from GitHub.")
+            .setContentIntent(viewIntent)
+            .setAutoCancel(true)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_UPDATE, notification)
+            prefs.edit().putString(KEY_LAST_NOTIFIED_RELEASE, latestVersion).apply()
+        }
+    }
+}

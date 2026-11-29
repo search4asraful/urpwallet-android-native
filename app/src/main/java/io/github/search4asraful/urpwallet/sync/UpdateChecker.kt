@@ -33,6 +33,8 @@ data class UpdateCheckResult(
 
 object UpdateChecker {
     private const val RELEASES_API = "https://api.github.com/repos/search4asraful/urpwallet-android-native/releases/latest"
+    private const val RELEASES_WEB_LATEST = "https://github.com/search4asraful/urpwallet-android-native/releases/latest"
+    private const val RELEASES_WEB_ALL = "https://github.com/search4asraful/urpwallet-android-native/releases"
     private val json = Json { ignoreUnknownKeys = true }
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -66,9 +68,12 @@ object UpdateChecker {
                     latestVersion = currentVersion,
                     isUpdateAvailable = false,
                     releaseNotes = "",
-                    downloadUrl = "https://github.com/search4asraful/urpwallet-android-native/releases",
+                    downloadUrl = RELEASES_WEB_ALL,
                     message = "You are on v$currentVersion (no GitHub releases published yet)"
                 )
+            }
+            if (resp.code == 403 || resp.code == 429) {
+                return@runCatching checkViaWebRedirect(currentVersion)
             }
             if (!resp.isSuccessful) error("GitHub API error: HTTP ${resp.code}")
 
@@ -76,9 +81,7 @@ object UpdateChecker {
             val latest = release.tagName.trimStart('v', 'V').ifBlank { currentVersion }
             val hasUpdate = isNewerVersion(release.tagName, currentVersion)
             val apkUrl = release.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }?.browserDownloadUrl
-            val targetUrl = apkUrl ?: release.htmlUrl.ifBlank {
-                "https://github.com/search4asraful/urpwallet-android-native/releases"
-            }
+            val targetUrl = apkUrl ?: release.htmlUrl.ifBlank { RELEASES_WEB_ALL }
 
             UpdateCheckResult(
                 currentVersion = currentVersion,
@@ -86,6 +89,41 @@ object UpdateChecker {
                 isUpdateAvailable = hasUpdate,
                 releaseNotes = release.body.trim(),
                 downloadUrl = targetUrl,
+                message = if (hasUpdate) "New version v$latest available!" else "You're up to date (v$currentVersion)"
+            )
+        }
+    }
+
+    private fun checkViaWebRedirect(currentVersion: String): UpdateCheckResult {
+        val webReq = Request.Builder()
+            .url(RELEASES_WEB_LATEST)
+            .header("User-Agent", "UrpWallet-Android/$currentVersion")
+            .build()
+        client.newCall(webReq).execute().use { webResp ->
+            if (!webResp.isSuccessful) error("GitHub release check failed: HTTP ${webResp.code}")
+            val finalUrl = webResp.request.url.toString()
+            val tag = finalUrl.substringAfter("/releases/tag/", "")
+                .substringBefore('?')
+                .substringBefore('#')
+                .trim()
+            if (tag.isBlank()) {
+                return UpdateCheckResult(
+                    currentVersion = currentVersion,
+                    latestVersion = currentVersion,
+                    isUpdateAvailable = false,
+                    releaseNotes = "",
+                    downloadUrl = RELEASES_WEB_ALL,
+                    message = "You are on v$currentVersion"
+                )
+            }
+            val latest = tag.trimStart('v', 'V').ifBlank { currentVersion }
+            val hasUpdate = isNewerVersion(tag, currentVersion)
+            return UpdateCheckResult(
+                currentVersion = currentVersion,
+                latestVersion = latest,
+                isUpdateAvailable = hasUpdate,
+                releaseNotes = "",
+                downloadUrl = finalUrl,
                 message = if (hasUpdate) "New version v$latest available!" else "You're up to date (v$currentVersion)"
             )
         }

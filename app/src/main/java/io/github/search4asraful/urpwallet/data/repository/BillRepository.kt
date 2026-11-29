@@ -187,4 +187,20 @@ class BillRepository(
         }
         return tx
     }
+
+    /** Records all active auto-record bills whose nextDate is on or before today (local date). */
+    fun processDueAutoBillsDetailed(): List<TransactionWithDetails> {
+        val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val dueBills = listBills(activeOnly = true)
+            .filter { it.bill.autoRecord && it.bill.nextDate <= today }
+        val recorded = mutableListOf<TransactionWithDetails>()
+        for (item in dueBills) {
+            runCatching {
+                recorded.add(executeBillPayment(item.bill.id))
+            }
+        }
+        return recorded
+    }
+
+    fun processDueAutoBills(): Int = processDueAutoBillsDetailed().size
 }

@@ -571,42 +571,76 @@ fun UrpAmountDialer(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalUrpColors.current
+    val operators = setOf('+', '-', '*', '/')
+
+    fun currentNumberSegment(): String {
+        val lastOpIdx = amountText.indexOfLast { it in operators }
+        return if (lastOpIdx >= 0) amountText.substring(lastOpIdx + 1) else amountText
+    }
 
     fun appendChar(ch: String) {
+        val seg = currentNumberSegment()
         if (ch == ".") {
-            if (amountText.contains(".")) return
-            onAmountChange(if (amountText.isEmpty() || amountText == "-") "${amountText}0." else "$amountText.")
+            if (seg.contains(".")) return
+            onAmountChange(if (seg.isEmpty()) "${amountText}0." else "$amountText.")
             return
         }
-        val decIndex = amountText.indexOf('.')
-        if (decIndex >= 0 && amountText.length - decIndex > 2) return
-        if (amountText == "0" && ch != ".") {
-            onAmountChange(ch)
+        val decIndex = seg.indexOf('.')
+        if (decIndex >= 0 && seg.length - decIndex > 2) return
+        if (seg == "0") {
+            onAmountChange(amountText.dropLast(1) + ch)
             return
         }
-        if (amountText.length >= 12) return
+        if (amountText.length >= 24) return
         onAmountChange(amountText + ch)
     }
 
+    fun appendOperator(op: Char) {
+        if (amountText.isEmpty()) {
+            if (op == '-' && allowNegative) onAmountChange("-")
+            return
+        }
+        val last = amountText.last()
+        if (last in operators) {
+            if (amountText.length == 1 && amountText[0] == '-') return
+            onAmountChange(amountText.dropLast(1) + op)
+            return
+        }
+        if (last == '.') {
+            onAmountChange(amountText.dropLast(1) + op)
+            return
+        }
+        if (amountText.length >= 24) return
+        onAmountChange(amountText + op)
+    }
+
+    fun evaluateAndSet() {
+        val evaluated = evaluateAmountExpression(amountText, allowNegative = allowNegative) ?: return
+        onAmountChange(evaluated)
+    }
+
     val rows = listOf(
-        listOf("1", "2", "3"),
-        listOf("4", "5", "6"),
-        listOf("7", "8", "9")
+        listOf("1" to "1", "2" to "2", "3" to "3", "/" to "÷"),
+        listOf("4" to "4", "5" to "5", "6" to "6", "*" to "×"),
+        listOf("7" to "7", "8" to "8", "9" to "9", "-" to "-")
     )
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        rows.forEach { rowDigits ->
+        rows.forEach { rowItems ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                rowDigits.forEach { digit ->
+                rowItems.forEach { (token, label) ->
+                    val isOp = token.length == 1 && token[0] in operators
                     AmountDialerKey(
-                        label = digit,
-                        onClick = { appendChar(digit) },
+                        label = label,
+                        onClick = {
+                            if (isOp) appendOperator(token[0]) else appendChar(token)
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -614,7 +648,7 @@ fun UrpAmountDialer(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             AmountDialerKey(
                 label = ".",
@@ -629,10 +663,10 @@ fun UrpAmountDialer(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(colors.surfaceSubtle)
-                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
                     .clickable {
                         if (amountText.isNotEmpty()) onAmountChange(amountText.dropLast(1))
                     },
@@ -642,31 +676,88 @@ fun UrpAmountDialer(
                     Icons.AutoMirrored.Filled.Backspace,
                     contentDescription = "Backspace",
                     tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
+            AmountDialerKey(
+                label = "+",
+                onClick = { appendOperator('+') },
+                modifier = Modifier.weight(1f)
+            )
         }
-        if (allowNegative) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AmountDialerKey(
-                    label = "+/-",
-                    onClick = {
-                        onAmountChange(
-                            if (amountText.startsWith("-")) amountText.drop(1) else "-$amountText"
-                        )
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                AmountDialerKey(
-                    label = "Clear",
-                    onClick = { onAmountChange("") },
-                    modifier = Modifier.weight(1f)
-                )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AmountDialerKey(
+                label = "C",
+                onClick = { onAmountChange("") },
+                modifier = Modifier.weight(1f)
+            )
+            AmountDialerKey(
+                label = "=",
+                onClick = { evaluateAndSet() },
+                modifier = Modifier.weight(3f)
+            )
+        }
+    }
+}
+
+fun evaluateAmountExpression(expr: String, allowNegative: Boolean = false): String? {
+    val clean = expr.trim().trimEnd('+', '-', '*', '/', '.')
+    if (clean.isEmpty()) return null
+    val tokens = mutableListOf<String>()
+    val current = StringBuilder()
+    for (i in clean.indices) {
+        val ch = clean[i]
+        val isUnaryMinus = ch == '-' && (i == 0 || clean[i - 1] in charArrayOf('+', '-', '*', '/'))
+        if (ch in charArrayOf('+', '-', '*', '/') && !isUnaryMinus) {
+            if (current.isNotEmpty()) {
+                tokens.add(current.toString())
+                current.clear()
             }
+            tokens.add(ch.toString())
+        } else {
+            current.append(ch)
         }
+    }
+    if (current.isNotEmpty()) tokens.add(current.toString())
+    if (tokens.isEmpty()) return null
+
+    // Pass 1: * and /
+    val pass1 = mutableListOf<String>()
+    var i = 0
+    while (i < tokens.size) {
+        val tok = tokens[i]
+        if ((tok == "*" || tok == "/") && pass1.isNotEmpty() && i + 1 < tokens.size) {
+            val left = pass1.removeAt(pass1.lastIndex).toDoubleOrNull() ?: return null
+            val right = tokens[i + 1].toDoubleOrNull() ?: return null
+            if (tok == "/" && right == 0.0) return null
+            val res = if (tok == "*") left * right else left / right
+            pass1.add(res.toString())
+            i += 2
+        } else {
+            pass1.add(tok)
+            i++
+        }
+    }
+
+    // Pass 2: + and -
+    var total = pass1.firstOrNull()?.toDoubleOrNull() ?: return null
+    var j = 1
+    while (j + 1 < pass1.size) {
+        val op = pass1[j]
+        val right = pass1[j + 1].toDoubleOrNull() ?: return null
+        total = if (op == "+") total + right else total - right
+        j += 2
+    }
+    if (total.isNaN() || total.isInfinite()) return null
+    if (!allowNegative && total < 0.0) total = 0.0
+    val rounded = kotlin.math.round(total * 100.0) / 100.0
+    return if (rounded % 1.0 == 0.0) {
+        rounded.toLong().toString()
+    } else {
+        String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
     }
 }
 
@@ -679,10 +770,10 @@ private fun AmountDialerKey(
     val colors = LocalUrpColors.current
     Box(
         modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -737,7 +828,9 @@ fun UrpAmountInputCard(
             Text(
                 text = value.ifEmpty { "0.00" },
                 style = UrpTextStyles.amountHero,
-                color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary
+                color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -772,7 +865,8 @@ fun UrpAmountInputCard(
             UrpModalActionBar(
                 saveLabel = "Done",
                 onSave = {
-                    onValueChange(draft)
+                    val finalValue = evaluateAmountExpression(draft, allowNegative = allowNegative) ?: draft
+                    onValueChange(finalValue)
                     showDialerModal = false
                 }
             )
