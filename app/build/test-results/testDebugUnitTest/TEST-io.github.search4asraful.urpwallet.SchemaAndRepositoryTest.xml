@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.search4asraful.urpwallet.SchemaAndRepositoryTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-11-29T15:25:13" hostname="neixorida" time="3.001">
-  <properties/>
-  <testcase name="testBudgetsBillsDebtsAndDesktopJsonCompatibility" classname="io.github.search4asraful.urpwallet.SchemaAndRepositoryTest" time="2.891"/>
-  <testcase name="testInitialSeedAndMigrations" classname="io.github.search4asraful.urpwallet.SchemaAndRepositoryTest" time="0.049"/>
-  <testcase name="testTransactionBalanceLifecycle" classname="io.github.search4asraful.urpwallet.SchemaAndRepositoryTest" time="0.061"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
