@@ -118,10 +118,10 @@ class LogicUnitTests {
 
         val txs = listOf(
             TransactionWithDetails(
-                Transaction("tx1", "a1", null, "c1", TransactionType.INCOME, 4000.0, "USD", "2026-10-01", "14:30", null, null, TransactionStatus.CLEARED, PaymentType.TRANSFER, "")
+                Transaction("tx1", "a1", null, "c1", TransactionType.INCOME, 4000.0, "USD", "2026-10-01", "14:30", null, null, TransactionStatus.CLEARED, PaymentType.TRANSFER, createdAt = "")
             ),
             TransactionWithDetails(
-                Transaction("tx2", "a1", null, "c2", TransactionType.EXPENSE, 1000.0, "USD", "2026-10-05", null, null, null, TransactionStatus.CLEARED, PaymentType.DEBIT_CARD, "")
+                Transaction("tx2", "a1", null, "c2", TransactionType.EXPENSE, 1000.0, "USD", "2026-10-05", null, null, null, TransactionStatus.CLEARED, PaymentType.DEBIT_CARD, createdAt = "")
             )
         )
         val cf = MetricsCalculator.calculateCashFlow(txs, "2026-10", "USD")

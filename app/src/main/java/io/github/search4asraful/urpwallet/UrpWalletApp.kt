@@ -9,7 +9,10 @@ import io.github.search4asraful.urpwallet.data.repository.BudgetRepository
 import io.github.search4asraful.urpwallet.data.repository.CategoryRepository
 import io.github.search4asraful.urpwallet.data.repository.DebtRepository
 import io.github.search4asraful.urpwallet.data.repository.ExportImportRepository
+import io.github.search4asraful.urpwallet.data.repository.GoalRepository
 import io.github.search4asraful.urpwallet.data.repository.SettingsRepository
+import io.github.search4asraful.urpwallet.data.repository.ShoppingRepository
+import io.github.search4asraful.urpwallet.data.repository.TagRepository
 import io.github.search4asraful.urpwallet.data.repository.TransactionRepository
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.sync.ExchangeRateWorker
@@ -25,10 +28,14 @@ class AppContainer(context: Context) {
     val budgetRepository = BudgetRepository(dbHelper)
     val billRepository = BillRepository(dbHelper, transactionRepository)
     val debtRepository = DebtRepository(dbHelper, transactionRepository)
+    val tagRepository = TagRepository(dbHelper)
+    val goalRepository = GoalRepository(dbHelper)
+    val shoppingRepository = ShoppingRepository(dbHelper)
     val settingsRepository = SettingsRepository(dbHelper)
     val exportImportRepository = ExportImportRepository(
         dbHelper, accountRepository, categoryRepository, transactionRepository,
-        budgetRepository, billRepository, debtRepository, settingsRepository
+        budgetRepository, billRepository, debtRepository, settingsRepository,
+        tagRepository, goalRepository, shoppingRepository
     )
     val gdriveSyncManager = GDriveSyncManager(settingsRepository, exportImportRepository)
     val exchangeRatesFile = File(context.filesDir, "exchange_rates.json")

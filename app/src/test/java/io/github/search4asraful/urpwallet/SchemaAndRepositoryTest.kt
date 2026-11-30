@@ -8,9 +8,14 @@ import io.github.search4asraful.urpwallet.data.model.CreateAccountInput
 import io.github.search4asraful.urpwallet.data.model.CreateBillInput
 import io.github.search4asraful.urpwallet.data.model.CreateBudgetInput
 import io.github.search4asraful.urpwallet.data.model.CreateDebtInput
+import io.github.search4asraful.urpwallet.data.model.CreateGoalInput
+import io.github.search4asraful.urpwallet.data.model.CreateShoppingItemInput
+import io.github.search4asraful.urpwallet.data.model.CreateTagInput
 import io.github.search4asraful.urpwallet.data.model.CreateTransactionInput
 import io.github.search4asraful.urpwallet.data.model.DebtStatus
 import io.github.search4asraful.urpwallet.data.model.DebtType
+import io.github.search4asraful.urpwallet.data.model.GoalStatus
+import io.github.search4asraful.urpwallet.data.model.ShoppingPriority
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
 import io.github.search4asraful.urpwallet.data.repository.AccountRepository
@@ -19,7 +24,10 @@ import io.github.search4asraful.urpwallet.data.repository.BudgetRepository
 import io.github.search4asraful.urpwallet.data.repository.CategoryRepository
 import io.github.search4asraful.urpwallet.data.repository.DebtRepository
 import io.github.search4asraful.urpwallet.data.repository.ExportImportRepository
+import io.github.search4asraful.urpwallet.data.repository.GoalRepository
 import io.github.search4asraful.urpwallet.data.repository.SettingsRepository
+import io.github.search4asraful.urpwallet.data.repository.ShoppingRepository
+import io.github.search4asraful.urpwallet.data.repository.TagRepository
 import io.github.search4asraful.urpwallet.data.repository.TransactionRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,6 +50,9 @@ class SchemaAndRepositoryTest {
     private lateinit var billRepo: BillRepository
     private lateinit var debtRepo: DebtRepository
     private lateinit var settingsRepo: SettingsRepository
+    private lateinit var tagRepo: TagRepository
+    private lateinit var goalRepo: GoalRepository
+    private lateinit var shoppingRepo: ShoppingRepository
     private lateinit var exportImportRepo: ExportImportRepository
 
     @Before
@@ -55,8 +66,12 @@ class SchemaAndRepositoryTest {
         billRepo = BillRepository(dbHelper, txRepo)
         debtRepo = DebtRepository(dbHelper, txRepo)
         settingsRepo = SettingsRepository(dbHelper)
+        tagRepo = TagRepository(dbHelper)
+        goalRepo = GoalRepository(dbHelper)
+        shoppingRepo = ShoppingRepository(dbHelper)
         exportImportRepo = ExportImportRepository(
-            dbHelper, accountRepo, categoryRepo, txRepo, budgetRepo, billRepo, debtRepo, settingsRepo
+            dbHelper, accountRepo, categoryRepo, txRepo, budgetRepo, billRepo, debtRepo, settingsRepo,
+            tagRepo, goalRepo, shoppingRepo
         )
     }
 
@@ -75,7 +90,7 @@ class SchemaAndRepositoryTest {
         val versions = dbHelper.readableDatabase.rawQuery("SELECT version FROM schema_migrations ORDER BY version", null).use { c ->
             buildList { while (c.moveToNext()) add(c.getInt(0)) }
         }
-        assertEquals(listOf(1, 2, 3, 4, 5), versions)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), versions)
     }
 
     @Test
@@ -157,5 +172,52 @@ class SchemaAndRepositoryTest {
         exportImportRepo.importFullBackupJson(exportedJson)
         assertEquals(1, accountRepo.listAccounts().size)
         assertEquals(2, debtRepo.listDebts().size)
+    }
+
+    @Test
+    fun testTagsWarrantyGoalsAndShoppingList() {
+        val acc = accountRepo.createAccount(CreateAccountInput(name = "Cash", accountType = AccountType.CASH, balance = 5000.0, currency = "BDT"))
+        val t1 = tagRepo.createTag(CreateTagInput(name = "Electronics", color = "#6366F1"))
+        val t2 = tagRepo.createTag(CreateTagInput(name = "Work", color = "#10B981"))
+
+        val tx = txRepo.createTransaction(
+            CreateTransactionInput(
+                accountId = acc.id,
+                categoryId = "cat_shopping",
+                txType = TransactionType.EXPENSE,
+                amount = 1500.0,
+                date = "2026-11-20",
+                warrantyInMonth = 24,
+                tagIds = listOf(t1.id, t2.id)
+            )
+        )
+        assertEquals(24, tx.transaction.warrantyInMonth)
+        assertEquals(listOf(t1.id, t2.id), tx.transaction.tagIds)
+
+        val counts = tagRepo.listTagsWithCounts().toMap()
+        assertEquals(1L, counts[t1])
+        assertEquals(1L, counts[t2])
+
+        // Deleting a tag strips it from transactions
+        tagRepo.deleteTag(t1.id)
+        val afterDelete = txRepo.getTransaction(tx.transaction.id)
+        assertEquals(listOf(t2.id), afterDelete.transaction.tagIds)
+
+        // Goals lifecycle
+        val goal = goalRepo.createGoal(CreateGoalInput(name = "Monitor", targetAmount = 1000.0, currentAmount = 400.0, currency = "BDT"))
+        assertEquals(GoalStatus.ACTIVE, goal.status)
+        val funded = goalRepo.addContribution(goal.id, 600.0)
+        assertEquals(1000.0, funded.currentAmount, 0.01)
+        assertEquals(GoalStatus.COMPLETED, funded.status)
+
+        // Shopping list lifecycle
+        val item1 = shoppingRepo.createItem(CreateShoppingItemInput(title = "Milk", quantity = "2 L", estimatedPrice = 180.0, priority = ShoppingPriority.HIGH))
+        val item2 = shoppingRepo.createItem(CreateShoppingItemInput(title = "Bread", priority = ShoppingPriority.LOW))
+        assertEquals(2, shoppingRepo.listItems().size)
+        val toggled = shoppingRepo.toggleChecked(item1.id)
+        assertTrue(toggled.isChecked)
+        val cleared = shoppingRepo.clearChecked()
+        assertEquals(1, cleared)
+        assertEquals(listOf(item2.id), shoppingRepo.listItems().map { it.id })
     }
 }

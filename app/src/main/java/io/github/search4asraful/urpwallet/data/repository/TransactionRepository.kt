@@ -12,6 +12,8 @@ import io.github.search4asraful.urpwallet.data.model.TransactionStatus
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -25,6 +27,15 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
         fun optStr(col: String): String? {
             val idx = c.getColumnIndexOrThrow(col)
             return if (c.isNull(idx)) null else c.getString(idx)
+        }
+        val warrantyIdx = c.getColumnIndex("warranty_in_month")
+        val warrantyInMonth = if (warrantyIdx >= 0 && !c.isNull(warrantyIdx)) c.getInt(warrantyIdx) else 0
+        val tagIdsIdx = c.getColumnIndex("tag_ids")
+        val rawTagIds = if (tagIdsIdx >= 0 && !c.isNull(tagIdsIdx)) c.getString(tagIdsIdx) else null
+        val tagIds = if (!rawTagIds.isNullOrBlank()) {
+            runCatching { Json.decodeFromString<List<String>>(rawTagIds) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
         }
         return Transaction(
             id = c.getString(c.getColumnIndexOrThrow("id")),
@@ -40,6 +51,8 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
             note = optStr("note"),
             status = TransactionStatus.fromDb(c.getString(c.getColumnIndexOrThrow("status"))),
             paymentType = PaymentType.fromDb(c.getString(c.getColumnIndexOrThrow("payment_type"))),
+            warrantyInMonth = warrantyInMonth,
+            tagIds = tagIds,
             createdAt = c.getString(c.getColumnIndexOrThrow("created_at"))
         )
     }
@@ -140,6 +153,8 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
                 put("note", input.note)
                 put("status", (input.status ?: TransactionStatus.CLEARED).dbValue)
                 put("payment_type", (input.paymentType ?: PaymentType.CASH).dbValue)
+                put("warranty_in_month", input.warrantyInMonth.coerceAtLeast(0))
+                put("tag_ids", Json.encodeToString(input.tagIds))
                 put("created_at", now)
             }
             db.insertOrThrow("transactions", null, cv)
@@ -156,7 +171,7 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
         val db = dbHelper.readableDatabase
         val sql = """
             SELECT t.id, t.account_id, t.to_account_id, t.category_id, t.type, t.amount, t.currency,
-                   t.date, t.time, t.payee, t.note, t.status, t.payment_type, t.created_at,
+                   t.date, t.time, t.payee, t.note, t.status, t.payment_type, t.warranty_in_month, t.tag_ids, t.created_at,
                    c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                    a.name AS account_name, a.color AS account_color, a.icon AS account_icon, a.currency AS account_currency,
                    ta.name AS to_account_name, ta.currency AS to_account_currency
@@ -190,6 +205,10 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
             whereClauses.add("t.category_id = ?")
             args.add(it)
         }
+        filter.tagId?.takeIf { it.isNotBlank() }?.let {
+            whereClauses.add("t.tag_ids LIKE ?")
+            args.add("%\"$it\"%")
+        }
         filter.startDate?.takeIf { it.isNotBlank() }?.let {
             whereClauses.add("t.date >= ?")
             args.add(it)
@@ -213,7 +232,7 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
 
         val sql = """
             SELECT t.id, t.account_id, t.to_account_id, t.category_id, t.type, t.amount, t.currency,
-                   t.date, t.time, t.payee, t.note, t.status, t.payment_type, t.created_at,
+                   t.date, t.time, t.payee, t.note, t.status, t.payment_type, t.warranty_in_month, t.tag_ids, t.created_at,
                    c.name AS category_name, c.icon AS category_icon, c.color AS category_color,
                    a.name AS account_name, a.color AS account_color, a.icon AS account_icon, a.currency AS account_currency,
                    ta.name AS to_account_name, ta.currency AS to_account_currency
@@ -266,6 +285,8 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
                 put("note", if (input.updateNote) input.note else oldTx.note)
                 put("status", (input.status ?: oldTx.status).dbValue)
                 put("payment_type", (input.paymentType ?: oldTx.paymentType).dbValue)
+                put("warranty_in_month", (input.warrantyInMonth ?: oldTx.warrantyInMonth).coerceAtLeast(0))
+                put("tag_ids", Json.encodeToString(input.tagIds ?: oldTx.tagIds))
             }
             db.update("transactions", cv, "id = ?", arrayOf(id))
 

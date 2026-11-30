@@ -14,7 +14,7 @@ class WalletDbHelper(
 
     companion object {
         const val DEFAULT_DB_NAME = "wallet.db"
-        const val DATABASE_VERSION = 5
+        const val DATABASE_VERSION = 6
 
         private val MIGRATION_1_STATEMENTS = listOf(
             """
@@ -309,6 +309,84 @@ class WalletDbHelper(
                 db.endTransaction()
             }
         }
+
+        if (!applied.contains(6)) {
+            db.beginTransaction()
+            try {
+                fun hasColumn(table: String, col: String): Boolean {
+                    db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                        val nameIdx = c.getColumnIndex("name")
+                        while (c.moveToNext()) {
+                            if (nameIdx >= 0 && c.getString(nameIdx) == col) return true
+                        }
+                    }
+                    return false
+                }
+
+                if (!hasColumn("transactions", "warranty_in_month")) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN warranty_in_month INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!hasColumn("transactions", "tag_ids")) {
+                    db.execSQL("ALTER TABLE transactions ADD COLUMN tag_ids TEXT NOT NULL DEFAULT '[]'")
+                }
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tags (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        color TEXT NOT NULL DEFAULT '#10B981',
+                        note TEXT,
+                        status TEXT NOT NULL DEFAULT 'active',
+                        created_at TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS goals (
+                        id TEXT PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        target_amount REAL NOT NULL,
+                        current_amount REAL NOT NULL DEFAULT 0.0,
+                        currency TEXT,
+                        deadline TEXT,
+                        color TEXT NOT NULL DEFAULT '#10B981',
+                        icon TEXT NOT NULL DEFAULT 'Flag',
+                        note TEXT,
+                        status TEXT NOT NULL DEFAULT 'active',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shopping_items (
+                        id TEXT PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        quantity TEXT,
+                        estimated_price REAL,
+                        currency TEXT,
+                        category TEXT,
+                        note TEXT,
+                        is_checked INTEGER NOT NULL DEFAULT 0,
+                        priority TEXT NOT NULL DEFAULT 'normal',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+
+                db.execSQL(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    arrayOf(6, "add_tags_tx_warranty_goals_shopping", now)
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
     }
 
     fun seedInitialData(db: SQLiteDatabase) {
@@ -465,6 +543,51 @@ class WalletDbHelper(
                 )
             }
 
+            val tags = listOf(
+                arrayOf<Any?>("tag_groceries", "Groceries", "#10B981", null, "active", now),
+                arrayOf<Any?>("tag_lunch", "Lunch", "#F97316", null, "active", now),
+                arrayOf<Any?>("tag_snacks", "Snacks", "#F59E0B", null, "active", now),
+                arrayOf<Any?>("tag_transportation", "Transportation", "#06B6D4", null, "active", now),
+                arrayOf<Any?>("tag_cashback", "Cashback", "#22C55E", null, "active", now)
+            )
+            tags.forEach { args ->
+                db.execSQL(
+                    "INSERT OR IGNORE INTO tags (id, name, color, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    args
+                )
+            }
+
+            val goals = listOf(
+                arrayOf<Any?>("goal_emergency", "Emergency Fund", 15000.0, 14500.0, baseCurr, "$yearMonth-28", "#10B981", "PiggyBank", "6 months of living expenses", "active", now, now),
+                arrayOf<Any?>("goal_laptop", "New Laptop", 1800.0, 650.0, baseCurr, null, "#3B82F6", "Laptop", "Upgrade workstation", "active", now, now)
+            )
+            goals.forEach { args ->
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO goals (
+                        id, name, target_amount, current_amount, currency, deadline, color, icon, note, status, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    args
+                )
+            }
+
+            val shopping = listOf(
+                arrayOf<Any?>("shop_1", "Soybean Oil", "2 L", 340.0, baseCurr, "Groceries", null, 0, "high", now, now),
+                arrayOf<Any?>("shop_2", "USB-C Cable", "1 pc", 250.0, baseCurr, "Electronics", "Braided 100W", 0, "normal", now, now),
+                arrayOf<Any?>("shop_3", "Coffee Beans", "250 g", 480.0, baseCurr, "Food & Drinks", null, 1, "low", now, now)
+            )
+            shopping.forEach { args ->
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO shopping_items (
+                        id, title, quantity, estimated_price, currency, category, note, is_checked, priority, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                    args
+                )
+            }
+
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -476,9 +599,12 @@ class WalletDbHelper(
         db.beginTransaction()
         try {
             db.execSQL("DELETE FROM transactions")
+            db.execSQL("DELETE FROM tags")
             db.execSQL("DELETE FROM budgets")
             db.execSQL("DELETE FROM bills_subscriptions")
             db.execSQL("DELETE FROM debts")
+            db.execSQL("DELETE FROM goals")
+            db.execSQL("DELETE FROM shopping_items")
             db.execSQL("DELETE FROM accounts")
             db.execSQL("DELETE FROM categories")
             db.setTransactionSuccessful()

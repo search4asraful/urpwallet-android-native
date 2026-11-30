@@ -5,6 +5,7 @@ import io.github.search4asraful.urpwallet.data.db.WalletDbHelper
 import io.github.search4asraful.urpwallet.data.model.FullBackupData
 import io.github.search4asraful.urpwallet.data.model.Transaction
 import io.github.search4asraful.urpwallet.data.model.TransactionFilter
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.Instant
@@ -17,23 +18,29 @@ class ExportImportRepository(
     private val budgetRepo: BudgetRepository,
     private val billRepo: BillRepository,
     private val debtRepo: DebtRepository,
-    private val settingsRepo: SettingsRepository
+    private val settingsRepo: SettingsRepository,
+    private val tagRepo: TagRepository = TagRepository(dbHelper),
+    private val goalRepo: GoalRepository = GoalRepository(dbHelper),
+    private val shoppingRepo: ShoppingRepository = ShoppingRepository(dbHelper)
 ) {
+    @OptIn(ExperimentalSerializationApi::class)
     private val json = Json {
         prettyPrint = true
         ignoreUnknownKeys = true
         encodeDefaults = true
+        allowTrailingComma = true
     }
 
     fun exportFullBackup(): FullBackupData {
         val db = dbHelper.readableDatabase
         val accounts = accountRepo.listAccounts(includeArchived = true)
         val categories = categoryRepo.listCategories(null)
+        val tags = tagRepo.listTags(null)
 
         val transactions = db.rawQuery(
             """
             SELECT id, account_id, to_account_id, category_id, type, amount, currency,
-                   date, time, payee, note, status, payment_type, created_at
+                   date, time, payee, note, status, payment_type, warranty_in_month, tag_ids, created_at
             FROM transactions ORDER BY date DESC, time DESC, created_at DESC
             """.trimIndent(),
             null
@@ -46,6 +53,8 @@ class ExportImportRepository(
         val budgets = budgetRepo.listBudgets()
         val bills = billRepo.listBills(activeOnly = false).map { it.bill }
         val debts = debtRepo.listDebts(activeOnly = false)
+        val goals = goalRepo.listGoals(null)
+        val shoppingList = shoppingRepo.listItems()
         val settings = settingsRepo.getAllSettings()
 
         return FullBackupData(
@@ -53,9 +62,12 @@ class ExportImportRepository(
             accounts = accounts,
             categories = categories,
             transactions = transactions,
+            tags = tags,
             budgets = budgets,
             billsSubscriptions = bills,
             debts = debts,
+            goals = goals,
+            shoppingList = shoppingList,
             settings = settings
         )
     }
@@ -72,9 +84,12 @@ class ExportImportRepository(
         db.beginTransaction()
         try {
             db.execSQL("DELETE FROM transactions")
+            db.execSQL("DELETE FROM tags")
             db.execSQL("DELETE FROM budgets")
             db.execSQL("DELETE FROM bills_subscriptions")
             db.execSQL("DELETE FROM debts")
+            db.execSQL("DELETE FROM goals")
+            db.execSQL("DELETE FROM shopping_items")
             db.execSQL("DELETE FROM accounts")
             db.execSQL("DELETE FROM categories")
 
@@ -122,9 +137,23 @@ class ExportImportRepository(
                     put("note", t.note)
                     put("status", t.status.dbValue)
                     put("payment_type", t.paymentType.dbValue)
+                    put("warranty_in_month", t.warrantyInMonth.coerceAtLeast(0))
+                    put("tag_ids", Json.encodeToString(t.tagIds))
                     put("created_at", t.createdAt)
                 }
                 db.insertOrThrow("transactions", null, cv)
+            }
+
+            backup.tags.forEach { tag ->
+                val cv = ContentValues().apply {
+                    put("id", tag.id)
+                    put("name", tag.name)
+                    put("color", tag.color)
+                    put("note", tag.note)
+                    put("status", tag.status.dbValue)
+                    put("created_at", tag.createdAt)
+                }
+                db.insertOrThrow("tags", null, cv)
             }
 
             backup.budgets.forEach { b ->
@@ -178,6 +207,41 @@ class ExportImportRepository(
                     put("created_at", d.createdAt)
                 }
                 db.insertOrThrow("debts", null, cv)
+            }
+
+            backup.goals.forEach { g ->
+                val cv = ContentValues().apply {
+                    put("id", g.id)
+                    put("name", g.name)
+                    put("target_amount", g.targetAmount)
+                    put("current_amount", g.currentAmount)
+                    put("currency", g.currency)
+                    put("deadline", g.deadline)
+                    put("color", g.color)
+                    put("icon", g.icon)
+                    put("note", g.note)
+                    put("status", g.status.dbValue)
+                    put("created_at", g.createdAt)
+                    put("updated_at", g.updatedAt)
+                }
+                db.insertOrThrow("goals", null, cv)
+            }
+
+            backup.shoppingList.forEach { s ->
+                val cv = ContentValues().apply {
+                    put("id", s.id)
+                    put("title", s.title)
+                    put("quantity", s.quantity)
+                    if (s.estimatedPrice != null) put("estimated_price", s.estimatedPrice) else putNull("estimated_price")
+                    put("currency", s.currency)
+                    put("category", s.category)
+                    put("note", s.note)
+                    put("is_checked", if (s.isChecked) 1 else 0)
+                    put("priority", s.priority.dbValue)
+                    put("created_at", s.createdAt)
+                    put("updated_at", s.updatedAt)
+                }
+                db.insertOrThrow("shopping_items", null, cv)
             }
 
             backup.settings.forEach { (k, v) ->

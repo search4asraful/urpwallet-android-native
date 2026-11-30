@@ -15,8 +15,14 @@ import io.github.search4asraful.urpwallet.data.model.CreateBillInput
 import io.github.search4asraful.urpwallet.data.model.CreateBudgetInput
 import io.github.search4asraful.urpwallet.data.model.CreateCategoryInput
 import io.github.search4asraful.urpwallet.data.model.CreateDebtInput
+import io.github.search4asraful.urpwallet.data.model.CreateGoalInput
+import io.github.search4asraful.urpwallet.data.model.CreateShoppingItemInput
+import io.github.search4asraful.urpwallet.data.model.CreateTagInput
 import io.github.search4asraful.urpwallet.data.model.CreateTransactionInput
 import io.github.search4asraful.urpwallet.data.model.Debt
+import io.github.search4asraful.urpwallet.data.model.Goal
+import io.github.search4asraful.urpwallet.data.model.ShoppingItem
+import io.github.search4asraful.urpwallet.data.model.Tag
 import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.data.model.UpdateAccountInput
@@ -24,6 +30,9 @@ import io.github.search4asraful.urpwallet.data.model.UpdateBillInput
 import io.github.search4asraful.urpwallet.data.model.UpdateBudgetInput
 import io.github.search4asraful.urpwallet.data.model.UpdateCategoryInput
 import io.github.search4asraful.urpwallet.data.model.UpdateDebtInput
+import io.github.search4asraful.urpwallet.data.model.UpdateGoalInput
+import io.github.search4asraful.urpwallet.data.model.UpdateShoppingItemInput
+import io.github.search4asraful.urpwallet.data.model.UpdateTagInput
 import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
 import io.github.search4asraful.urpwallet.logic.CashFlowSummary
 import io.github.search4asraful.urpwallet.logic.CategorySpendingItem
@@ -73,6 +82,10 @@ data class WalletUiState(
     val budgets: List<BudgetWithProgress> = emptyList(),
     val bills: List<BillWithDetails> = emptyList(),
     val debts: List<Debt> = emptyList(),
+    val tags: List<Tag> = emptyList(),
+    val tagCounts: List<Pair<Tag, Long>> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    val shoppingItems: List<ShoppingItem> = emptyList(),
     val netWorth: Double = 0.0,
     val totalAssets: Double = 0.0,
     val totalLiabilities: Double = 0.0,
@@ -195,6 +208,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val budgets = container.budgetRepository.listBudgetsWithProgress(baseCurr)
             val bills = container.billRepository.listBills(activeOnly = false)
             val debts = container.debtRepository.listDebts(activeOnly = false)
+            val tags = container.tagRepository.listTags(null)
+            val tagCounts = container.tagRepository.listTagsWithCounts()
+            val goals = container.goalRepository.listGoals(null)
+            val shoppingItems = container.shoppingRepository.listItems()
 
             val activeAccounts = accounts.filter { !it.isArchived }
             val netWorth = MetricsCalculator.calculateNetWorth(accounts, baseCurr)
@@ -234,6 +251,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     budgets = budgets,
                     bills = bills,
                     debts = debts,
+                    tags = tags,
+                    tagCounts = tagCounts,
+                    goals = goals,
+                    shoppingItems = shoppingItems,
                     netWorth = netWorth,
                     totalAssets = totalAssets,
                     totalLiabilities = totalLiabilities,
@@ -530,6 +551,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun recordDebtPayment(id: String, amount: Double, accountId: String?) = runDbOp("Repayment recorded") {
         container.debtRepository.recordDebtPayment(id, amount, accountId)
+    }
+
+    fun createTag(input: CreateTagInput) = runDbOp("Tag created") {
+        container.tagRepository.createTag(input)
+    }
+    fun updateTag(id: String, input: UpdateTagInput) = runDbOp("Tag updated") {
+        container.tagRepository.updateTag(id, input)
+    }
+    fun deleteTag(id: String) = runDbOp("Tag deleted") {
+        container.tagRepository.deleteTag(id)
+    }
+
+    fun createGoal(input: CreateGoalInput) = runDbOp("Goal created") {
+        container.goalRepository.createGoal(input)
+    }
+    fun updateGoal(id: String, input: UpdateGoalInput) = runDbOp("Goal updated") {
+        container.goalRepository.updateGoal(id, input)
+    }
+    fun addGoalContribution(id: String, amount: Double) = runDbOp("Funds added to goal") {
+        container.goalRepository.addContribution(id, amount)
+    }
+    fun deleteGoal(id: String) = runDbOp("Goal deleted") {
+        container.goalRepository.deleteGoal(id)
+    }
+
+    fun createShoppingItem(input: CreateShoppingItemInput) = runDbOp("Item added") {
+        container.shoppingRepository.createItem(input)
+    }
+    fun updateShoppingItem(id: String, input: UpdateShoppingItemInput) = runDbOp("Item updated") {
+        container.shoppingRepository.updateItem(id, input)
+    }
+    fun toggleShoppingItem(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { container.shoppingRepository.toggleChecked(id) }
+                .onSuccess { refreshAll() }
+                .onFailure { e -> showToast(e.message ?: "Operation failed", isError = true) }
+        }
+    }
+    fun deleteShoppingItem(id: String) = runDbOp("Item removed") {
+        container.shoppingRepository.deleteItem(id)
+    }
+    fun clearCheckedShoppingItems() = runDbOp("Cleared completed items") {
+        container.shoppingRepository.clearChecked()
     }
 
     // Seed / Export / Import

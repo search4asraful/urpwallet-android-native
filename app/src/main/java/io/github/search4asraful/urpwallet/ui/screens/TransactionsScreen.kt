@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +76,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -87,6 +90,8 @@ import io.github.search4asraful.urpwallet.data.model.Category
 import io.github.search4asraful.urpwallet.data.model.CategoryType
 import io.github.search4asraful.urpwallet.data.model.CreateTransactionInput
 import io.github.search4asraful.urpwallet.data.model.PaymentType
+import io.github.search4asraful.urpwallet.data.model.Tag
+import io.github.search4asraful.urpwallet.data.model.TagStatus
 import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.TransactionStatus
 import io.github.search4asraful.urpwallet.data.model.TransactionType
@@ -456,6 +461,23 @@ fun TransactionsScreen(
                                         "${item.categoryName ?: "Uncategorized"} • ${item.accountName ?: ""}"
                                     }
                                     Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (tx.tagIds.isNotEmpty() || tx.warrantyInMonth > 0) {
+                                        val tagMap = state.tags.associateBy { it.id }
+                                        val tagNames = tx.tagIds.mapNotNull { tagMap[it]?.name }
+                                        val extra = buildList {
+                                            if (tagNames.isNotEmpty()) add(tagNames.joinToString(", ") { "#$it" })
+                                            if (tx.warrantyInMonth > 0) add("${tx.warrantyInMonth}m warranty")
+                                        }
+                                        if (extra.isNotEmpty()) {
+                                            Text(
+                                                extra.joinToString(" • "),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     val amountColor = when (tx.txType) {
@@ -626,13 +648,14 @@ fun TransactionsScreen(
             initialType = initialTxType,
             accounts = state.accounts.filter { !it.isArchived },
             categories = state.categories,
+            tags = state.tags,
             knownPayees = knownPayees,
             dateFormat = state.dateFormat,
             onDismiss = {
                 editingTx = null
                 onDismissAddSheet()
             },
-            onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status ->
+            onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status, warrantyInMonth, tagIds ->
                 val existing = editingTx
                 if (existing == null) {
                     onCreateTransaction(
@@ -647,7 +670,9 @@ fun TransactionsScreen(
                             payee = payee,
                             note = note,
                             paymentType = paymentType,
-                            status = status
+                            status = status,
+                            warrantyInMonth = warrantyInMonth,
+                            tagIds = tagIds
                         )
                     )
                 } else {
@@ -669,7 +694,9 @@ fun TransactionsScreen(
                             note = note,
                             updateNote = true,
                             paymentType = paymentType,
-                            status = status
+                            status = status,
+                            warrantyInMonth = warrantyInMonth,
+                            tagIds = tagIds
                         )
                     )
                 }
@@ -698,13 +725,14 @@ fun TransactionsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionFormModal(
     existing: TransactionWithDetails?,
     initialType: TransactionType = TransactionType.EXPENSE,
     accounts: List<Account>,
     categories: List<Category>,
+    tags: List<Tag> = emptyList(),
     knownPayees: List<String> = emptyList(),
     dateFormat: String = "YYYY-MM-DD",
     onDismiss: () -> Unit,
@@ -719,7 +747,9 @@ fun TransactionFormModal(
         payee: String?,
         note: String?,
         paymentType: PaymentType,
-        status: TransactionStatus
+        status: TransactionStatus,
+        warrantyInMonth: Int,
+        tagIds: List<String>
     ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
@@ -735,13 +765,16 @@ fun TransactionFormModal(
     var note by remember { mutableStateOf(tx?.note ?: "") }
     var paymentType by remember { mutableStateOf(tx?.paymentType ?: PaymentType.CASH) }
     var status by remember { mutableStateOf(tx?.status ?: TransactionStatus.CLEARED) }
+    var warrantyStr by remember { mutableStateOf(if ((tx?.warrantyInMonth ?: 0) > 0) tx!!.warrantyInMonth.toString() else "") }
+    var selectedTagIds by remember { mutableStateOf(tx?.tagIds ?: emptyList()) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var payeeFocused by remember { mutableStateOf(false) }
 
     val payeeSuggestions = remember(payee, knownPayees) {
         val q = payee.trim()
         if (q.isEmpty()) {
-            knownPayees.take(5)
+            emptyList()
         } else {
             knownPayees.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(5)
         }
@@ -847,9 +880,11 @@ fun TransactionFormModal(
                 label = { Text("Payee / Merchant") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { payeeFocused = it.isFocused }
             )
-            if (payeeSuggestions.isNotEmpty()) {
+            if (payeeFocused && payeeSuggestions.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -877,6 +912,122 @@ fun TransactionFormModal(
                 options = PaymentType.entries.map { it.dbValue to it.displayName },
                 onSelect = { paymentType = PaymentType.fromDb(it) }
             )
+
+            if (txType == TransactionType.EXPENSE) {
+                val warrantyPresets = listOf(0, 3, 6, 12, 24, 36, 60)
+                val initialMonths = warrantyStr.toIntOrNull() ?: 0
+                var useCustomWarranty by remember { mutableStateOf(initialMonths > 0 && !warrantyPresets.contains(initialMonths)) }
+                val warrantyDisplay = when {
+                    useCustomWarranty -> "Custom ($initialMonths months)"
+                    initialMonths == 0 -> "No Warranty"
+                    initialMonths == 12 -> "12 Months (1 Year)"
+                    initialMonths == 24 -> "24 Months (2 Years)"
+                    initialMonths == 36 -> "36 Months (3 Years)"
+                    initialMonths == 60 -> "60 Months (5 Years)"
+                    else -> "$initialMonths Months"
+                }
+                val warrantyOptions = listOf(
+                    "0" to "No Warranty",
+                    "3" to "3 Months",
+                    "6" to "6 Months",
+                    "12" to "12 Months (1 Year)",
+                    "24" to "24 Months (2 Years)",
+                    "36" to "36 Months (3 Years)",
+                    "60" to "60 Months (5 Years)",
+                    "custom" to "Custom Months..."
+                )
+                DropdownSelector(
+                    label = "Warranty",
+                    selectedText = warrantyDisplay,
+                    options = warrantyOptions,
+                    onSelect = { sel ->
+                        if (sel == "custom") {
+                            useCustomWarranty = true
+                        } else {
+                            useCustomWarranty = false
+                            warrantyStr = if (sel == "0") "" else sel
+                        }
+                    }
+                )
+                if (useCustomWarranty) {
+                    OutlinedTextField(
+                        value = warrantyStr,
+                        onValueChange = { v -> warrantyStr = v.filter { it.isDigit() } },
+                        label = { Text("Custom Warranty (Months)") },
+                        placeholder = { Text("e.g. 18") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            val availableTags = tags.filter { it.status == TagStatus.ACTIVE || selectedTagIds.contains(it.id) }
+            var tagsExpanded by remember { mutableStateOf(false) }
+            val selectedTagNames = availableTags.filter { selectedTagIds.contains(it.id) }.map { it.name }
+            ExposedDropdownMenuBox(
+                expanded = tagsExpanded,
+                onExpandedChange = { tagsExpanded = !tagsExpanded },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedTextField(
+                    value = if (selectedTagNames.isEmpty()) "None selected" else selectedTagNames.joinToString(", "),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Tags") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tagsExpanded) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                )
+                ExposedDropdownMenu(
+                    expanded = tagsExpanded,
+                    onDismissRequest = { tagsExpanded = false }
+                ) {
+                    if (availableTags.isEmpty()) {
+                        DropdownMenuItem(
+                            text = { Text("No tags available", color = colors.textMuted) },
+                            onClick = { tagsExpanded = false }
+                        )
+                    } else {
+                        availableTags.forEach { tag ->
+                            val isSelected = selectedTagIds.contains(tag.id)
+                            val dotColor = parseHexColor(tag.color, colors.primary)
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Checkbox(
+                                            checked = isSelected,
+                                            onCheckedChange = null
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                        Text(
+                                            tag.name,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = colors.textPrimary
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    selectedTagIds = if (isSelected) {
+                                        selectedTagIds - tag.id
+                                    } else {
+                                        selectedTagIds + tag.id
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(8.dp))
@@ -887,6 +1038,7 @@ fun TransactionFormModal(
             onSave = {
                 val amt = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: return@UrpModalActionBar
                 if (amt <= 0.0 || accountId.isBlank()) return@UrpModalActionBar
+                val warranty = if (txType == TransactionType.EXPENSE) (warrantyStr.toIntOrNull() ?: 0).coerceAtLeast(0) else 0
                 onSave(
                     accountId,
                     if (txType == TransactionType.TRANSFER) toAccountId.takeIf { it.isNotBlank() } else null,
@@ -898,7 +1050,9 @@ fun TransactionFormModal(
                     payee.takeIf { it.isNotBlank() },
                     note.takeIf { it.isNotBlank() },
                     paymentType,
-                    status
+                    status,
+                    warranty,
+                    selectedTagIds
                 )
             },
             onDelete = onDelete

@@ -149,6 +149,44 @@ enum class PaymentType(val dbValue: String, val displayName: String) {
 }
 
 @Serializable
+enum class TagStatus(val dbValue: String, val displayName: String) {
+    @SerialName("active") ACTIVE("active", "Active"),
+    @SerialName("archived") ARCHIVED("archived", "Archived");
+
+    companion object {
+        fun fromDb(value: String): TagStatus =
+            entries.firstOrNull { it.dbValue == value }
+                ?: ACTIVE
+    }
+}
+
+@Serializable
+data class Tag(
+    val id: String,
+    val name: String,
+    val color: String = "#10B981",
+    val note: String? = null,
+    val status: TagStatus = TagStatus.ACTIVE,
+    @SerialName("created_at") val createdAt: String
+)
+
+data class CreateTagInput(
+    val id: String? = null,
+    val name: String,
+    val color: String? = null,
+    val note: String? = null,
+    val status: TagStatus = TagStatus.ACTIVE
+)
+
+data class UpdateTagInput(
+    val name: String? = null,
+    val color: String? = null,
+    val note: String? = null,
+    val updateNote: Boolean = false,
+    val status: TagStatus? = null
+)
+
+@Serializable
 data class Transaction(
     val id: String,
     @SerialName("account_id") val accountId: String,
@@ -163,6 +201,8 @@ data class Transaction(
     val note: String? = null,
     val status: TransactionStatus = TransactionStatus.CLEARED,
     @SerialName("payment_type") val paymentType: PaymentType = PaymentType.CASH,
+    @SerialName("warranty_in_month") val warrantyInMonth: Int = 0,
+    @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String
 ) {
     fun localDateTime(): LocalDateTime? {
@@ -202,7 +242,9 @@ data class CreateTransactionInput(
     val payee: String? = null,
     val note: String? = null,
     val status: TransactionStatus? = null,
-    val paymentType: PaymentType? = null
+    val paymentType: PaymentType? = null,
+    val warrantyInMonth: Int = 0,
+    val tagIds: List<String> = emptyList()
 )
 
 data class UpdateTransactionInput(
@@ -222,13 +264,16 @@ data class UpdateTransactionInput(
     val note: String? = null,
     val updateNote: Boolean = false,
     val status: TransactionStatus? = null,
-    val paymentType: PaymentType? = null
+    val paymentType: PaymentType? = null,
+    val warrantyInMonth: Int? = null,
+    val tagIds: List<String>? = null
 )
 
 data class TransactionFilter(
     val txType: TransactionType? = null,
     val accountId: String? = null,
     val categoryId: String? = null,
+    val tagId: String? = null,
     val startDate: String? = null,
     val endDate: String? = null,
     val search: String? = null,
@@ -458,14 +503,126 @@ object SettingsTupleListSerializer : KSerializer<List<Pair<String, String>>> {
 }
 
 @Serializable
+enum class GoalStatus(val dbValue: String, val displayName: String) {
+    @SerialName("active") ACTIVE("active", "Active"),
+    @SerialName("completed") COMPLETED("completed", "Completed"),
+    @SerialName("paused") PAUSED("paused", "Paused");
+
+    companion object {
+        fun fromDb(value: String): GoalStatus =
+            entries.firstOrNull { it.dbValue == value } ?: ACTIVE
+    }
+}
+
+@Serializable
+data class Goal(
+    val id: String,
+    val name: String,
+    @SerialName("target_amount") val targetAmount: Double,
+    @SerialName("current_amount") val currentAmount: Double = 0.0,
+    val currency: String? = null,
+    val deadline: String? = null,
+    val color: String = "#10B981",
+    val icon: String = "Flag",
+    val note: String? = null,
+    val status: GoalStatus = GoalStatus.ACTIVE,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String
+)
+
+data class CreateGoalInput(
+    val id: String? = null,
+    val name: String,
+    val targetAmount: Double,
+    val currentAmount: Double = 0.0,
+    val currency: String? = null,
+    val deadline: String? = null,
+    val color: String? = null,
+    val icon: String? = null,
+    val note: String? = null,
+    val status: GoalStatus = GoalStatus.ACTIVE
+)
+
+data class UpdateGoalInput(
+    val name: String? = null,
+    val targetAmount: Double? = null,
+    val currentAmount: Double? = null,
+    val currency: String? = null,
+    val updateCurrency: Boolean = false,
+    val deadline: String? = null,
+    val updateDeadline: Boolean = false,
+    val color: String? = null,
+    val icon: String? = null,
+    val note: String? = null,
+    val updateNote: Boolean = false,
+    val status: GoalStatus? = null
+)
+
+@Serializable
+enum class ShoppingPriority(val dbValue: String, val displayName: String) {
+    @SerialName("low") LOW("low", "Low"),
+    @SerialName("normal") NORMAL("normal", "Normal"),
+    @SerialName("high") HIGH("high", "High");
+
+    companion object {
+        fun fromDb(value: String): ShoppingPriority =
+            entries.firstOrNull { it.dbValue == value } ?: NORMAL
+    }
+}
+
+@Serializable
+data class ShoppingItem(
+    val id: String,
+    val title: String,
+    val quantity: String? = null,
+    @SerialName("estimated_price") val estimatedPrice: Double? = null,
+    val currency: String? = null,
+    val category: String? = null,
+    val note: String? = null,
+    @SerialName("is_checked") val isChecked: Boolean = false,
+    val priority: ShoppingPriority = ShoppingPriority.NORMAL,
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String
+)
+
+data class CreateShoppingItemInput(
+    val id: String? = null,
+    val title: String,
+    val quantity: String? = null,
+    val estimatedPrice: Double? = null,
+    val currency: String? = null,
+    val category: String? = null,
+    val note: String? = null,
+    val priority: ShoppingPriority = ShoppingPriority.NORMAL
+)
+
+data class UpdateShoppingItemInput(
+    val title: String? = null,
+    val quantity: String? = null,
+    val updateQuantity: Boolean = false,
+    val estimatedPrice: Double? = null,
+    val updateEstimatedPrice: Boolean = false,
+    val currency: String? = null,
+    val category: String? = null,
+    val updateCategory: Boolean = false,
+    val note: String? = null,
+    val updateNote: Boolean = false,
+    val isChecked: Boolean? = null,
+    val priority: ShoppingPriority? = null
+)
+
+@Serializable
 data class FullBackupData(
     @SerialName("exported_at") val exportedAt: String,
     val accounts: List<Account> = emptyList(),
     val categories: List<Category> = emptyList(),
     val transactions: List<Transaction> = emptyList(),
+    val tags: List<Tag> = emptyList(),
     val budgets: List<Budget> = emptyList(),
     @SerialName("bills_subscriptions") val billsSubscriptions: List<BillSubscription> = emptyList(),
     val debts: List<Debt> = emptyList(),
+    val goals: List<Goal> = emptyList(),
+    @SerialName("shopping_list") val shoppingList: List<ShoppingItem> = emptyList(),
     @Serializable(with = SettingsTupleListSerializer::class)
     val settings: List<Pair<String, String>> = emptyList()
 )

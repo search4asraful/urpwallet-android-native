@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
@@ -37,10 +38,12 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EventRepeat
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -100,8 +103,11 @@ import io.github.search4asraful.urpwallet.ui.screens.BudgetsScreen
 import io.github.search4asraful.urpwallet.ui.screens.CategoriesScreen
 import io.github.search4asraful.urpwallet.ui.screens.DashboardScreen
 import io.github.search4asraful.urpwallet.ui.screens.DebtsScreen
+import io.github.search4asraful.urpwallet.ui.screens.GoalsScreen
 import io.github.search4asraful.urpwallet.ui.screens.ReportsScreen
 import io.github.search4asraful.urpwallet.ui.screens.SettingsScreen
+import io.github.search4asraful.urpwallet.ui.screens.ShoppingListScreen
+import io.github.search4asraful.urpwallet.ui.screens.TagsScreen
 import io.github.search4asraful.urpwallet.ui.screens.TransactionFormModal
 import io.github.search4asraful.urpwallet.ui.screens.TransactionsScreen
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -188,7 +194,8 @@ class MainActivity : FragmentActivity() {
 private data class DrawerNavItem(
     val id: Int,
     val label: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val iconColor: Color
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -216,15 +223,18 @@ fun MainAppShell(viewModel: MainViewModel) {
 
     val navItems = remember {
         listOf(
-            DrawerNavItem(0, "Home", Icons.Default.Dashboard),
-            DrawerNavItem(1, "Ledger", Icons.AutoMirrored.Filled.ReceiptLong),
-            DrawerNavItem(4, "Accounts", Icons.Default.AccountBalanceWallet),
-            DrawerNavItem(2, "Budgets", Icons.Default.TrackChanges),
-            DrawerNavItem(3, "Bills & Subscriptions", Icons.Default.EventRepeat),
-            DrawerNavItem(5, "Debts & Loans", Icons.Default.Handshake),
-            DrawerNavItem(6, "Reports", Icons.Default.BarChart),
-            DrawerNavItem(8, "Categories", Icons.Default.Category),
-            DrawerNavItem(7, "Settings", Icons.Default.Settings)
+            DrawerNavItem(0, "Home", Icons.Default.Dashboard, Color(0xFF10B981)),
+            DrawerNavItem(1, "Ledger", Icons.AutoMirrored.Filled.ReceiptLong, Color(0xFF3B82F6)),
+            DrawerNavItem(4, "Accounts", Icons.Default.AccountBalanceWallet, Color(0xFF06B6D4)),
+            DrawerNavItem(2, "Budgets", Icons.Default.TrackChanges, Color(0xFFF59E0B)),
+            DrawerNavItem(3, "Bills & Subscriptions", Icons.Default.EventRepeat, Color(0xFF8B5CF6)),
+            DrawerNavItem(5, "Debts & Loans", Icons.Default.Handshake, Color(0xFFEC4899)),
+            DrawerNavItem(10, "Goals", Icons.Default.Flag, Color(0xFF14B8A6)),
+            DrawerNavItem(11, "Shopping List", Icons.Default.ShoppingCart, Color(0xFFF97316)),
+            DrawerNavItem(6, "Reports", Icons.Default.BarChart, Color(0xFF6366F1)),
+            DrawerNavItem(8, "Categories", Icons.Default.Category, Color(0xFFF43F5E)),
+            DrawerNavItem(9, "Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF22C55E)),
+            DrawerNavItem(7, "Settings", Icons.Default.Settings, Color(0xFF64748B))
         )
     }
 
@@ -237,7 +247,11 @@ fun MainAppShell(viewModel: MainViewModel) {
         5 -> "Debts & Loans"
         6 -> "Reports"
         7 -> "Settings"
-        else -> "Categories"
+        8 -> "Categories"
+        9 -> "Tags"
+        10 -> "Goals"
+        11 -> "Shopping List"
+        else -> "UrpWallet"
     }
 
     UrpModalHost {
@@ -278,28 +292,36 @@ fun MainAppShell(viewModel: MainViewModel) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 10.dp, vertical = 2.dp)
-                                    .height(42.dp)
+                                    .height(44.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) colors.primarySubtle else Color.Transparent)
+                                    .background(if (selected) item.iconColor.copy(alpha = 0.14f) else Color.Transparent)
                                     .clickable {
                                         activeTab = item.id
                                         scope.launch { drawerState.close() }
                                     }
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = null,
-                                    tint = if (selected) colors.primary else colors.textSecondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(item.iconColor.copy(alpha = if (selected) 0.22f else 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = item.icon,
+                                        contentDescription = null,
+                                        tint = item.iconColor,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                }
                                 Text(
                                     text = item.label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) colors.primary else colors.textSecondary
+                                    color = if (selected) colors.textPrimary else colors.textSecondary
                                 )
                             }
                         }
@@ -485,6 +507,27 @@ fun MainAppShell(viewModel: MainViewModel) {
                         onUpdateCategory = viewModel::updateCategory,
                         onDeleteCategory = viewModel::deleteCategory
                     )
+                    9 -> TagsScreen(
+                        state = state,
+                        onCreateTag = viewModel::createTag,
+                        onUpdateTag = viewModel::updateTag,
+                        onDeleteTag = viewModel::deleteTag
+                    )
+                    10 -> GoalsScreen(
+                        state = state,
+                        onCreateGoal = viewModel::createGoal,
+                        onUpdateGoal = viewModel::updateGoal,
+                        onAddContribution = viewModel::addGoalContribution,
+                        onDeleteGoal = viewModel::deleteGoal
+                    )
+                    11 -> ShoppingListScreen(
+                        state = state,
+                        onCreateItem = viewModel::createShoppingItem,
+                        onUpdateItem = viewModel::updateShoppingItem,
+                        onToggleChecked = viewModel::toggleShoppingItem,
+                        onDeleteItem = viewModel::deleteShoppingItem,
+                        onClearChecked = viewModel::clearCheckedShoppingItems
+                    )
                 }
             }
         }
@@ -501,13 +544,14 @@ fun MainAppShell(viewModel: MainViewModel) {
             initialType = quickAddInitialType,
             accounts = state.accounts.filter { !it.isArchived },
             categories = state.categories,
+            tags = state.tags,
             knownPayees = knownPayees,
             dateFormat = state.dateFormat,
             onDismiss = {
                 showQuickAddTx = false
                 editingDashboardTx = null
             },
-            onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status ->
+            onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status, warrantyInMonth, tagIds ->
                 val cur = editingDashboardTx
                 if (cur == null) {
                     viewModel.createTransaction(
@@ -522,7 +566,9 @@ fun MainAppShell(viewModel: MainViewModel) {
                             payee = payee,
                             note = note,
                             paymentType = paymentType,
-                            status = status
+                            status = status,
+                            warrantyInMonth = warrantyInMonth,
+                            tagIds = tagIds
                         )
                     )
                 } else {
@@ -544,7 +590,9 @@ fun MainAppShell(viewModel: MainViewModel) {
                             note = note,
                             updateNote = true,
                             paymentType = paymentType,
-                            status = status
+                            status = status,
+                            warrantyInMonth = warrantyInMonth,
+                            tagIds = tagIds
                         )
                     )
                 }
