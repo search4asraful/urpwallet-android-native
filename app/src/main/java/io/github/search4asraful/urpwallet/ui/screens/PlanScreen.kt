@@ -1,5 +1,12 @@
 package io.github.search4asraful.urpwallet.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +20,6 @@ import io.github.search4asraful.urpwallet.data.model.CreateBillInput
 import io.github.search4asraful.urpwallet.data.model.CreateBudgetInput
 import io.github.search4asraful.urpwallet.data.model.CreateDebtInput
 import io.github.search4asraful.urpwallet.data.model.CreateGoalInput
-import io.github.search4asraful.urpwallet.data.model.Debt
-import io.github.search4asraful.urpwallet.data.model.Goal
 import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.UpdateBillInput
 import io.github.search4asraful.urpwallet.data.model.UpdateBudgetInput
@@ -83,36 +88,51 @@ fun PlanScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (selectedSubTab) {
-                PlanSubTab.BUDGETS -> BudgetsScreen(
-                    state = state,
-                    onCreateBudget = onCreateBudget,
-                    onUpdateBudget = onUpdateBudget,
-                    onDeleteBudget = onDeleteBudget,
-                    onDrillDownToLedger = onDrillDownToLedger
-                )
-                PlanSubTab.BILLS -> BillsScreen(
-                    state = state,
-                    onCreateBill = onCreateBill,
-                    onUpdateBill = onUpdateBill,
-                    onDeleteBill = onDeleteBill,
-                    onPayBill = onPayBill,
-                    onSettleOverdue = onSettleOverdue
-                )
-                PlanSubTab.GOALS -> GoalsScreen(
-                    state = state,
-                    onCreateGoal = onCreateGoal,
-                    onUpdateGoal = onUpdateGoal,
-                    onAddContribution = onAddGoalContribution,
-                    onDeleteGoal = onDeleteGoal
-                )
-                PlanSubTab.DEBTS -> DebtsScreen(
-                    state = state,
-                    onCreateDebt = onCreateDebt,
-                    onUpdateDebt = onUpdateDebt,
-                    onDeleteDebt = onDeleteDebt,
-                    onRecordPayment = onRecordDebtPayment
-                )
+            AnimatedContent(
+                targetState = selectedSubTab,
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    if (forward) {
+                        (fadeIn(tween(150)) + slideInHorizontally(tween(160)) { it / 10 })
+                            .togetherWith(fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 12 })
+                    } else {
+                        (fadeIn(tween(150)) + slideInHorizontally(tween(160)) { -it / 10 })
+                            .togetherWith(fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { it / 12 })
+                    }
+                },
+                label = "PlanSubTabTransition"
+            ) { currentSubTab ->
+                when (currentSubTab) {
+                    PlanSubTab.BUDGETS -> BudgetsScreen(
+                        state = state,
+                        onCreateBudget = onCreateBudget,
+                        onUpdateBudget = onUpdateBudget,
+                        onDeleteBudget = onDeleteBudget,
+                        onDrillDownToLedger = onDrillDownToLedger
+                    )
+                    PlanSubTab.BILLS -> BillsScreen(
+                        state = state,
+                        onCreateBill = onCreateBill,
+                        onUpdateBill = onUpdateBill,
+                        onDeleteBill = onDeleteBill,
+                        onPayBill = onPayBill,
+                        onSettleOverdue = onSettleOverdue
+                    )
+                    PlanSubTab.GOALS -> GoalsScreen(
+                        state = state,
+                        onCreateGoal = onCreateGoal,
+                        onUpdateGoal = onUpdateGoal,
+                        onAddContribution = onAddGoalContribution,
+                        onDeleteGoal = onDeleteGoal
+                    )
+                    PlanSubTab.DEBTS -> DebtsScreen(
+                        state = state,
+                        onCreateDebt = onCreateDebt,
+                        onUpdateDebt = onUpdateDebt,
+                        onDeleteDebt = onDeleteDebt,
+                        onRecordPayment = onRecordDebtPayment
+                    )
+                }
             }
         }
     }

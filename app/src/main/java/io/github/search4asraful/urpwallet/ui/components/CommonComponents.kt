@@ -1,5 +1,6 @@
 package io.github.search4asraful.urpwallet.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -28,8 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -64,27 +63,17 @@ import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.TimePickerDefaults
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.Dialog
@@ -97,11 +86,8 @@ import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.TextStyle as ComposeTextStyle
 import androidx.compose.ui.unit.Dp
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalTime
 import java.time.YearMonth
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
@@ -109,7 +95,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -126,8 +111,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -231,47 +214,6 @@ fun UrpBentoCard(
 }
 
 @Composable
-fun UrpCard(
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    UrpBentoCard(
-        modifier = modifier,
-        cornerRadius = 18.dp,
-        contentPadding = contentPadding,
-        onClick = onClick,
-        content = content
-    )
-}
-
-@Composable
-fun UrpHeroCard(
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val colors = LocalUrpColors.current
-    val shape = RoundedCornerShape(24.dp)
-    val gradient = Brush.linearGradient(
-        colors = listOf(
-            colors.cardSurface,
-            colors.cardSurfaceSubtle
-        )
-    )
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(gradient)
-            .border(1.dp, colors.cardBorder, shape)
-            .padding(20.dp)
-    ) {
-        Column(content = content)
-    }
-}
-
-@Composable
 fun <T> UrpSegmentedPill(
     options: List<Pair<T, String>>,
     selected: T,
@@ -294,11 +236,21 @@ fun <T> UrpSegmentedPill(
     ) {
         options.forEach { (item, label) ->
             val isSelected = item == selected
+            val pillColor by animateColorAsState(
+                targetValue = if (isSelected) activeBg else Color.Transparent,
+                animationSpec = tween(150),
+                label = "pillColor"
+            )
+            val labelColor by animateColorAsState(
+                targetValue = if (isSelected) activeFg else colors.textSecondary,
+                animationSpec = tween(150),
+                label = "pillLabelColor"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(if (isSelected) activeBg else Color.Transparent)
+                    .background(pillColor)
                     .clickable { onSelect(item) }
                     .padding(vertical = 8.dp, horizontal = 6.dp),
                 contentAlignment = Alignment.Center
@@ -307,7 +259,7 @@ fun <T> UrpSegmentedPill(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) activeFg else colors.textSecondary,
+                    color = labelColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -491,24 +443,6 @@ fun StatusPill(
 }
 
 @Composable
-fun SectionHeader(
-    title: String,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
-) {
-    UrpSectionHeader(title = title, actionLabel = actionLabel, onAction = onAction)
-}
-
-@Composable
-fun EmptyStateCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String
-) {
-    UrpEmptyState(icon = icon, title = title, subtitle = subtitle)
-}
-
-@Composable
 fun UrpProgressBar(
     progress: Float,
     color: Color,
@@ -517,7 +451,7 @@ fun UrpProgressBar(
     val colors = LocalUrpColors.current
     val animatedProgress by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         label = "progress_bar"
     )
     Box(
@@ -858,215 +792,6 @@ fun UrpModalHeader(
     }
 }
 
-@Composable
-fun UrpAmountDialer(
-    amountText: String,
-    allowNegative: Boolean = false,
-    onAmountChange: (String) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = LocalUrpColors.current
-    val operators = setOf('+', '-', '*', '/')
-
-    fun currentNumberSegment(): String {
-        val lastOpIdx = amountText.indexOfLast { it in operators }
-        return if (lastOpIdx >= 0) amountText.substring(lastOpIdx + 1) else amountText
-    }
-
-    fun appendChar(ch: String) {
-        val seg = currentNumberSegment()
-        if (ch == ".") {
-            if (seg.contains(".")) return
-            onAmountChange(if (seg.isEmpty()) "${amountText}0." else "$amountText.")
-            return
-        }
-        val decIndex = seg.indexOf('.')
-        if (decIndex >= 0 && seg.length - decIndex > 2) return
-        if (seg == "0") {
-            onAmountChange(amountText.dropLast(1) + ch)
-            return
-        }
-        if (amountText.length >= 24) return
-        onAmountChange(amountText + ch)
-    }
-
-    fun appendOperator(op: Char) {
-        if (amountText.isEmpty()) {
-            if (op == '-' && allowNegative) onAmountChange("-")
-            return
-        }
-        val last = amountText.last()
-        if (last in operators) {
-            if (amountText.length == 1 && amountText[0] == '-') return
-            onAmountChange(amountText.dropLast(1) + op)
-            return
-        }
-        if (last == '.') {
-            onAmountChange(amountText.dropLast(1) + op)
-            return
-        }
-        if (amountText.length >= 24) return
-        onAmountChange(amountText + op)
-    }
-
-    fun evaluateAndSet() {
-        val evaluated = evaluateAmountExpression(amountText, allowNegative = allowNegative) ?: return
-        onAmountChange(evaluated)
-    }
-
-    fun applyPercent() {
-        val lastOpIdx = amountText.indexOfLast { it in operators }
-        val seg = if (lastOpIdx >= 0) amountText.substring(lastOpIdx + 1) else amountText
-        val num = seg.toDoubleOrNull() ?: return
-        val pctValue = if (lastOpIdx > 0 && (amountText[lastOpIdx] == '+' || amountText[lastOpIdx] == '-')) {
-            val baseVal = evaluateAmountExpression(amountText.substring(0, lastOpIdx), allowNegative = allowNegative)
-                ?.toDoubleOrNull()
-            if (baseVal != null) baseVal * (num / 100.0) else num / 100.0
-        } else {
-            num / 100.0
-        }
-        val rounded = kotlin.math.round(pctValue * 100.0) / 100.0
-        val formatted = if (rounded % 1.0 == 0.0) {
-            rounded.toLong().toString()
-        } else {
-            String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
-        }
-        val prefix = if (lastOpIdx >= 0) amountText.substring(0, lastOpIdx + 1) else ""
-        onAmountChange(prefix + formatted)
-    }
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        // Top row: C, %, ÷, × (C and % directly above 7 and 8)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            AmountDialerKey(
-                label = "C",
-                onClick = { onAmountChange("") },
-                modifier = Modifier.weight(1f)
-            )
-            AmountDialerKey(
-                label = "%",
-                onClick = { applyPercent() },
-                modifier = Modifier.weight(1f)
-            )
-            AmountDialerKey(
-                label = "÷",
-                onClick = { appendOperator('/') },
-                modifier = Modifier.weight(1f)
-            )
-            AmountDialerKey(
-                label = "×",
-                onClick = { appendOperator('*') },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        // Row 2: 7 8 9 -
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("7", "8", "9").forEach { digit ->
-                AmountDialerKey(
-                    label = digit,
-                    onClick = { appendChar(digit) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            AmountDialerKey(
-                label = "-",
-                onClick = { appendOperator('-') },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        // Row 3: 4 5 6 +
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("4", "5", "6").forEach { digit ->
-                AmountDialerKey(
-                    label = digit,
-                    onClick = { appendChar(digit) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            AmountDialerKey(
-                label = "+",
-                onClick = { appendOperator('+') },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        // Rows 4 & 5: (1 2 3 / . 0 ⌫) + (= spanning 2 rows)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Column(
-                modifier = Modifier.weight(3f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("1", "2", "3").forEach { digit ->
-                        AmountDialerKey(
-                            label = digit,
-                            onClick = { appendChar(digit) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    AmountDialerKey(
-                        label = ".",
-                        onClick = { appendChar(".") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    AmountDialerKey(
-                        label = "0",
-                        onClick = { appendChar("0") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceSubtle)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (amountText.isNotEmpty()) onAmountChange(amountText.dropLast(1))
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.Backspace,
-                            contentDescription = "Backspace",
-                            tint = colors.textPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-            AmountDialerKey(
-                label = "=",
-                onClick = { evaluateAndSet() },
-                height = 94.dp,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
 fun evaluateAmountExpression(expr: String, allowNegative: Boolean = false): String? {
     val clean = expr.trim().trimEnd('+', '-', '*', '/', '.')
     if (clean.isEmpty()) return null
@@ -1122,31 +847,6 @@ fun evaluateAmountExpression(expr: String, allowNegative: Boolean = false): Stri
         rounded.toLong().toString()
     } else {
         String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
-    }
-}
-
-@Composable
-private fun AmountDialerKey(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    height: androidx.compose.ui.unit.Dp = 44.dp
-) {
-    val colors = LocalUrpColors.current
-    Box(
-        modifier = modifier
-            .height(height)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = UrpTextStyles.amountLarge,
-            color = colors.textPrimary
-        )
     }
 }
 
@@ -1585,34 +1285,6 @@ fun UrpDatePickerField(
 }
 
 @Composable
-fun UrpDatePickerDialog(
-    initialIsoDate: String,
-    dateFormat: String = "YYYY-MM-DD",
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    val initialDate = remember(initialIsoDate) {
-        runCatching { LocalDate.parse(initialIsoDate, DateTimeFormatter.ISO_LOCAL_DATE) }
-            .getOrElse { LocalDate.now() }
-    }
-    var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
-
-    UrpCalendarDialogBody(
-        titleLabel = "Select Date",
-        summaryText = DateFormatUtils.formatDate(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE), dateFormat),
-        summaryHasValue = true,
-        initialMonth = YearMonth.from(selectedDate),
-        startDate = selectedDate,
-        endDate = selectedDate,
-        showClear = false,
-        onDateTap = { selectedDate = it },
-        onClear = {},
-        onDismiss = onDismiss,
-        onConfirm = { onConfirm(selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)) }
-    )
-}
-
-@Composable
 fun UrpDateRangeDialog(
     initialStartDate: String?,
     initialEndDate: String?,
@@ -1887,109 +1559,6 @@ private fun UrpCalendarDialogBody(
                         ) {
                             Text("Apply", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
                         }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun UrpTimePickerDialog(
-    initialTime: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    val colors = LocalUrpColors.current
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val parsedTime = remember(initialTime) {
-        runCatching { LocalTime.parse(initialTime, DateTimeFormatter.ofPattern("H:mm")) }
-            .getOrElse { LocalTime.now() }
-    }
-    val timePickerState = rememberTimePickerState(
-        initialHour = parsedTime.hour,
-        initialMinute = parsedTime.minute,
-        is24Hour = false
-    )
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.cardSurface,
-            tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, colors.cardBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Start
-                ) {
-                    Text(
-                        "Select Time",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    val previewTime = String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute)
-                    Text(
-                        text = DateFormatUtils.formatTime12h(previewTime),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        textAlign = TextAlign.Start
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TimePicker(
-                        state = timePickerState,
-                        colors = TimePickerDefaults.colors(
-                            clockDialColor = colors.surfaceSubtle,
-                            clockDialSelectedContentColor = onPrimary,
-                            clockDialUnselectedContentColor = colors.textPrimary,
-                            selectorColor = colors.primary,
-                            containerColor = colors.surface,
-                            periodSelectorBorderColor = colors.border,
-                            periodSelectorSelectedContainerColor = colors.primarySubtle,
-                            periodSelectorUnselectedContainerColor = colors.surfaceSubtle,
-                            periodSelectorSelectedContentColor = colors.primary,
-                            periodSelectorUnselectedContentColor = colors.textSecondary,
-                            timeSelectorSelectedContainerColor = colors.primarySubtle,
-                            timeSelectorUnselectedContainerColor = colors.surfaceSubtle,
-                            timeSelectorSelectedContentColor = colors.primary,
-                            timeSelectorUnselectedContentColor = colors.textPrimary
-                        )
-                    )
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text("Cancel", color = colors.textSecondary)
-                    }
-                    TextButton(
-                        onClick = {
-                            onConfirm(String.format(Locale.US, "%02d:%02d", timePickerState.hour, timePickerState.minute))
-                        }
-                    ) {
-                        Text("OK", color = colors.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }

@@ -31,9 +31,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -57,13 +55,10 @@ import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.UpdateTagInput
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
-import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
-import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
-import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill

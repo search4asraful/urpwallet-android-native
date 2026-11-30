@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.SystemUpdate
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,15 +47,11 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -77,7 +72,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,7 +81,6 @@ import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
-import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
@@ -95,7 +88,6 @@ import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
 import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpPinDialer
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
-import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.colorsForMode
 

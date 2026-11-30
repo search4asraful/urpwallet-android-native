@@ -94,14 +94,4 @@ class AccountRepository(private val dbHelper: WalletDbHelper) {
         val rows = db.delete("accounts", "id = ?", arrayOf(id))
         if (rows == 0) throw NoSuchElementException("Account not found: $id")
     }
-
-    fun adjustAccountBalance(id: String, delta: Double): Double {
-        val db = dbHelper.writableDatabase
-        val now = Instant.now().toString()
-        db.execSQL(
-            "UPDATE accounts SET balance = balance + ?, updated_at = ? WHERE id = ?",
-            arrayOf(delta, now, id)
-        )
-        return getAccount(id).balance
-    }
 }

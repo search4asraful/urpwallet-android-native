@@ -124,13 +124,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         checkReleaseSilently()
     }
 
+    private fun currentAppVersion(): String {
+        val app = getApplication<UrpWalletApp>()
+        return runCatching {
+            app.packageManager.getPackageInfo(app.packageName, 0).versionName
+        }.getOrNull() ?: "0.2.0"
+    }
+
     private fun checkReleaseSilently() {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<UrpWalletApp>()
-            val currentVersion = runCatching {
-                app.packageManager.getPackageInfo(app.packageName, 0).versionName
-            }.getOrNull() ?: "0.1.8"
-            UpdateChecker.checkLatestRelease(currentVersion).onSuccess { res ->
+            UpdateChecker.checkLatestRelease(currentAppVersion()).onSuccess { res ->
                 if (res.isUpdateAvailable) {
                     io.github.search4asraful.urpwallet.sync.UrpNotificationHelper.notifyNewRelease(
                         app,
@@ -180,20 +184,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshAll(checkLock: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            val baseCurr = container.settingsRepository.getSetting("base_currency") ?: "BDT"
-            val themeStr = container.settingsRepository.getSetting("theme") ?: "dark"
+            val settingsMap = container.settingsRepository.getAllSettings().toMap()
+            val baseCurr = settingsMap["base_currency"] ?: "BDT"
+            val themeStr = settingsMap["theme"] ?: "dark"
             val themeMode = when (themeStr) {
                 "light" -> 0
                 "oled" -> 2
                 "emerald" -> 3
                 else -> 1
             }
-            val dateFormat = container.settingsRepository.getSetting("date_format") ?: "YYYY-MM-DD"
-            val privacyMode = container.settingsRepository.getSetting("privacy_mode") == "true"
-            val pinEnabled = container.settingsRepository.isPinEnabled()
-            val screenSecurity = container.settingsRepository.getSetting("screen_security") == "true"
-            val autoLockBg = (container.settingsRepository.getSetting("auto_lock_on_background") ?: "true") == "true"
-            val autoLockDelay = container.settingsRepository.getSetting("auto_lock_delay") ?: "instant"
+            val dateFormat = settingsMap["date_format"] ?: "YYYY-MM-DD"
+            val privacyMode = settingsMap["privacy_mode"] == "true"
+            val pinEnabled = settingsMap["pin_enabled"]?.let {
+                it.equals("true", ignoreCase = true) || it == "1"
+            } ?: false
+            val screenSecurity = settingsMap["screen_security"] == "true"
+            val autoLockBg = (settingsMap["auto_lock_on_background"] ?: "true") == "true"
+            val autoLockDelay = settingsMap["auto_lock_delay"] ?: "instant"
 
             val accounts = container.accountRepository.listAccounts(includeArchived = true)
             val categories = container.categoryRepository.listCategories(null)
@@ -402,7 +409,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setDateFormat(format: String) {
         viewModelScope.launch(Dispatchers.IO) {
             container.settingsRepository.setSetting("date_format", format)
-            refreshAll()
+            _uiState.update { it.copy(dateFormat = format) }
             showToast("Date format updated")
         }
     }
@@ -761,11 +768,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun checkForUpdates() {
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isCheckingUpdate = true) }
-            val ctx = getApplication<Application>()
-            val currentVersion = runCatching {
-                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.8"
-            }.getOrDefault("0.1.8")
-            UpdateChecker.checkLatestRelease(currentVersion)
+            UpdateChecker.checkLatestRelease(currentAppVersion())
                 .onSuccess { res ->
                     _uiState.update { it.copy(isCheckingUpdate = false, updateResult = res) }
                     if (!res.isUpdateAvailable) {

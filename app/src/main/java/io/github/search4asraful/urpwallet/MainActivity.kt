@@ -12,11 +12,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,7 +39,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -254,7 +263,11 @@ fun MainAppShell(viewModel: MainViewModel) {
                         Column {
                             TopAppBar(
                                 navigationIcon = {
-                                    if (activeTab == MainTab.MORE && moreSubScreen != null) {
+                                    AnimatedVisibility(
+                                        visible = activeTab == MainTab.MORE && moreSubScreen != null,
+                                        enter = fadeIn(tween(140)) + expandHorizontally(tween(150)),
+                                        exit = fadeOut(tween(100)) + shrinkHorizontally(tween(140))
+                                    ) {
                                         IconButton(onClick = { moreSubScreen = null }) {
                                             Icon(
                                                 Icons.AutoMirrored.Filled.ArrowBack,
@@ -297,7 +310,15 @@ fun MainAppShell(viewModel: MainViewModel) {
                             .fillMaxSize()
                             .padding(top = padding.calculateTopPadding())
                     ) {
-                        when (activeTab) {
+                        AnimatedContent(
+                            targetState = activeTab,
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 48 })
+                                    .togetherWith(fadeOut(tween(100)))
+                            },
+                            label = "MainTabTransition"
+                        ) { currentTab ->
+                            when (currentTab) {
                             MainTab.HOME -> DashboardScreen(
                                 state = state,
                                 onQuickAddTransaction = { type ->
@@ -351,71 +372,86 @@ fun MainAppShell(viewModel: MainViewModel) {
                                 onDeleteDebt = viewModel::deleteDebt,
                                 onRecordDebtPayment = viewModel::recordDebtPayment
                             )
-                            MainTab.MORE -> when (moreSubScreen) {
-                                null -> MoreHubScreen(
-                                    state = state,
-                                    onNavigate = { dest -> moreSubScreen = dest }
-                                )
-                                MoreDestination.ACCOUNTS -> AccountsScreen(
-                                    state = state,
-                                    onCreateAccount = viewModel::createAccount,
-                                    onUpdateAccount = viewModel::updateAccount,
-                                    onDeleteAccount = viewModel::deleteAccount
-                                )
-                                MoreDestination.REPORTS -> ReportsScreen(
-                                    state = state,
-                                    onMonthChange = viewModel::setReportMonth,
-                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
-                                )
-                                MoreDestination.SHOPPING -> ShoppingListScreen(
-                                    state = state,
-                                    onCreateItem = viewModel::createShoppingItem,
-                                    onUpdateItem = viewModel::updateShoppingItem,
-                                    onToggleChecked = viewModel::toggleShoppingItem,
-                                    onDeleteItem = viewModel::deleteShoppingItem,
-                                    onClearChecked = viewModel::clearCheckedShoppingItems
-                                )
-                                MoreDestination.CATEGORIES -> CategoriesScreen(
-                                    state = state,
-                                    onCreateCategory = viewModel::createCategory,
-                                    onUpdateCategory = viewModel::updateCategory,
-                                    onDeleteCategory = viewModel::deleteCategory,
-                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
-                                )
-                                MoreDestination.TAGS -> TagsScreen(
-                                    state = state,
-                                    onCreateTag = viewModel::createTag,
-                                    onUpdateTag = viewModel::updateTag,
-                                    onDeleteTag = viewModel::deleteTag,
-                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
-                                )
-                                MoreDestination.SETTINGS -> SettingsScreen(
-                                    state = state,
-                                    onSetTheme = viewModel::setThemeMode,
-                                    onSetCurrency = viewModel::setBaseCurrency,
-                                    onSetDateFormat = viewModel::setDateFormat,
-                                    onSetPin = viewModel::setMasterPin,
-                                    onDisablePin = viewModel::disableMasterPin,
-                                    onSetScreenSecurity = viewModel::setScreenSecurity,
-                                    onSetAutoLockOnBackground = viewModel::setAutoLockOnBackground,
-                                    onSetAutoLockDelay = viewModel::setAutoLockDelay,
-                                    onExportJson = viewModel::exportJsonToUri,
-                                    onImportJson = viewModel::importJsonFromUri,
-                                    onExportCsv = viewModel::exportCsvToUri,
-                                    onExportDb = viewModel::exportDbToUri,
-                                    onImportDb = viewModel::importDbFromUri,
-                                    onSaveGDrive = viewModel::saveGDriveConfig,
-                                    onCompleteGDriveOAuth = viewModel::completeGDriveOAuth,
-                                    onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
-                                    onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
-                                    onRestoreGDrive = viewModel::restoreGDriveBackup,
-                                    onDeleteGDrive = viewModel::deleteGDriveBackup,
-                                    onDisconnectGDrive = viewModel::disconnectGDrive,
-                                    onCheckForUpdates = viewModel::checkForUpdates,
-                                    onDismissUpdateDialog = viewModel::dismissUpdateDialog,
-                                    onResetDemo = viewModel::resetAndSeedDemoData
-                                )
+                            MainTab.MORE -> AnimatedContent(
+                                targetState = moreSubScreen,
+                                transitionSpec = {
+                                    if (targetState != null) {
+                                        (fadeIn(tween(150)) + slideInHorizontally(tween(160)) { it / 8 })
+                                            .togetherWith(fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 12 })
+                                    } else {
+                                        (fadeIn(tween(150)) + slideInHorizontally(tween(160)) { -it / 8 })
+                                            .togetherWith(fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { it / 12 })
+                                    }
+                                },
+                                label = "MoreSubScreenTransition"
+                            ) { currentSubScreen ->
+                                when (currentSubScreen) {
+                                    null -> MoreHubScreen(
+                                        state = state,
+                                        onNavigate = { dest -> moreSubScreen = dest }
+                                    )
+                                    MoreDestination.ACCOUNTS -> AccountsScreen(
+                                        state = state,
+                                        onCreateAccount = viewModel::createAccount,
+                                        onUpdateAccount = viewModel::updateAccount,
+                                        onDeleteAccount = viewModel::deleteAccount
+                                    )
+                                    MoreDestination.REPORTS -> ReportsScreen(
+                                        state = state,
+                                        onMonthChange = viewModel::setReportMonth,
+                                        onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                    )
+                                    MoreDestination.SHOPPING -> ShoppingListScreen(
+                                        state = state,
+                                        onCreateItem = viewModel::createShoppingItem,
+                                        onUpdateItem = viewModel::updateShoppingItem,
+                                        onToggleChecked = viewModel::toggleShoppingItem,
+                                        onDeleteItem = viewModel::deleteShoppingItem,
+                                        onClearChecked = viewModel::clearCheckedShoppingItems
+                                    )
+                                    MoreDestination.CATEGORIES -> CategoriesScreen(
+                                        state = state,
+                                        onCreateCategory = viewModel::createCategory,
+                                        onUpdateCategory = viewModel::updateCategory,
+                                        onDeleteCategory = viewModel::deleteCategory,
+                                        onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                    )
+                                    MoreDestination.TAGS -> TagsScreen(
+                                        state = state,
+                                        onCreateTag = viewModel::createTag,
+                                        onUpdateTag = viewModel::updateTag,
+                                        onDeleteTag = viewModel::deleteTag,
+                                        onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                    )
+                                    MoreDestination.SETTINGS -> SettingsScreen(
+                                        state = state,
+                                        onSetTheme = viewModel::setThemeMode,
+                                        onSetCurrency = viewModel::setBaseCurrency,
+                                        onSetDateFormat = viewModel::setDateFormat,
+                                        onSetPin = viewModel::setMasterPin,
+                                        onDisablePin = viewModel::disableMasterPin,
+                                        onSetScreenSecurity = viewModel::setScreenSecurity,
+                                        onSetAutoLockOnBackground = viewModel::setAutoLockOnBackground,
+                                        onSetAutoLockDelay = viewModel::setAutoLockDelay,
+                                        onExportJson = viewModel::exportJsonToUri,
+                                        onImportJson = viewModel::importJsonFromUri,
+                                        onExportCsv = viewModel::exportCsvToUri,
+                                        onExportDb = viewModel::exportDbToUri,
+                                        onImportDb = viewModel::importDbFromUri,
+                                        onSaveGDrive = viewModel::saveGDriveConfig,
+                                        onCompleteGDriveOAuth = viewModel::completeGDriveOAuth,
+                                        onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
+                                        onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
+                                        onRestoreGDrive = viewModel::restoreGDriveBackup,
+                                        onDeleteGDrive = viewModel::deleteGDriveBackup,
+                                        onDisconnectGDrive = viewModel::disconnectGDrive,
+                                        onCheckForUpdates = viewModel::checkForUpdates,
+                                        onDismissUpdateDialog = viewModel::dismissUpdateDialog,
+                                        onResetDemo = viewModel::resetAndSeedDemoData
+                                    )
+                                }
                             }
+                        }
                         }
                     }
                 }
@@ -423,8 +459,8 @@ fun MainAppShell(viewModel: MainViewModel) {
                 // Speed-dial backdrop & menu
                 AnimatedVisibility(
                     visible = showFabSpeedDial,
-                    enter = fadeIn(),
-                    exit = fadeOut(),
+                    enter = fadeIn(tween(150)),
+                    exit = fadeOut(tween(120)),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(
@@ -440,8 +476,8 @@ fun MainAppShell(viewModel: MainViewModel) {
 
                 AnimatedVisibility(
                     visible = showFabSpeedDial,
-                    enter = fadeIn() + slideInVertically { it / 3 },
-                    exit = fadeOut() + slideOutVertically { it / 3 },
+                    enter = fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 3 },
+                    exit = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
@@ -516,11 +552,26 @@ fun MainAppShell(viewModel: MainViewModel) {
                     ) {
                         MainTab.entries.forEach { tab ->
                             val selected = activeTab == tab
+                            val tabWeight by animateFloatAsState(
+                                targetValue = if (selected) 1.35f else 1f,
+                                animationSpec = tween(170),
+                                label = "tabWeight"
+                            )
+                            val pillBg by animateColorAsState(
+                                targetValue = if (selected) colors.invertedSurface else Color.Transparent,
+                                animationSpec = tween(150),
+                                label = "tabBg"
+                            )
+                            val tintColor by animateColorAsState(
+                                targetValue = if (selected) colors.onInvertedSurface else colors.textMuted,
+                                animationSpec = tween(150),
+                                label = "tabTint"
+                            )
                             Row(
                                 modifier = Modifier
-                                    .then(if (selected) Modifier.weight(1.35f) else Modifier.weight(1f))
+                                    .weight(tabWeight)
                                     .clip(CircleShape)
-                                    .background(if (selected) colors.invertedSurface else Color.Transparent)
+                                    .background(pillBg)
                                     .clickable {
                                         if (tab == MainTab.MORE && activeTab == MainTab.MORE) {
                                             moreSubScreen = null
@@ -534,24 +585,35 @@ fun MainAppShell(viewModel: MainViewModel) {
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = tab.label,
-                                    tint = if (selected) colors.onInvertedSurface else colors.textMuted,
+                                    tint = tintColor,
                                     modifier = Modifier.size(20.dp)
                                 )
-                                if (selected) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.onInvertedSurface,
-                                        maxLines = 1
-                                    )
+                                AnimatedVisibility(
+                                    visible = selected,
+                                    enter = fadeIn(tween(140)) + expandHorizontally(tween(170)),
+                                    exit = fadeOut(tween(90)) + shrinkHorizontally(tween(140))
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onInvertedSurface,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     // Docked Circular '+' Quick-Add FAB (Tap = New Tx, Long-press = Speed-Dial)
+                    val fabRotation by animateFloatAsState(
+                        targetValue = if (showFabSpeedDial) 45f else 0f,
+                        animationSpec = tween(160),
+                        label = "fabRotation"
+                    )
                     Box(
                         modifier = Modifier
                             .size(54.dp)
@@ -571,7 +633,9 @@ fun MainAppShell(viewModel: MainViewModel) {
                             Icons.Default.Add,
                             contentDescription = "Quick Add",
                             tint = colors.onInvertedSurface,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier
+                                .size(24.dp)
+                                .rotate(fabRotation)
                         )
                     }
                 }
