@@ -16,11 +16,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.pager.HorizontalPager
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.DirectionsCar
@@ -53,6 +57,7 @@ import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
@@ -146,6 +151,8 @@ fun iconForName(name: String?): ImageVector = when (name) {
     "Gift" -> Icons.Default.CardGiftcard
     "CreditCard" -> Icons.Default.CreditCard
     "PiggyBank" -> Icons.Default.Savings
+    "Smartphone" -> Icons.Default.Smartphone
+    "Crypto" -> Icons.Default.CurrencyBitcoin
     "Wallet" -> Icons.Default.AccountBalanceWallet
     else -> Icons.Default.AttachMoney
 }
@@ -153,6 +160,7 @@ fun iconForName(name: String?): ImageVector = when (name) {
 @Composable
 fun UrpCard(
     modifier: Modifier = Modifier,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -166,7 +174,7 @@ fun UrpCard(
             colors = CardDefaults.cardColors(containerColor = colors.surface),
             border = BorderStroke(1.dp, colors.border)
         ) {
-            Column(modifier = Modifier.padding(16.dp), content = content)
+            Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     } else {
         Card(
@@ -175,7 +183,7 @@ fun UrpCard(
             colors = CardDefaults.cardColors(containerColor = colors.surface),
             border = BorderStroke(1.dp, colors.border)
         ) {
-            Column(modifier = Modifier.padding(16.dp), content = content)
+            Column(modifier = Modifier.padding(contentPadding), content = content)
         }
     }
 }
@@ -359,10 +367,12 @@ fun ConfirmPayBillDialog(
     billName: String,
     billTypeLabel: String,
     formattedAmount: String,
+    scheduleLabel: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalUrpColors.current
+    val schedulePart = if (!scheduleLabel.isNullOrBlank()) " ($scheduleLabel)" else ""
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surface,
@@ -381,7 +391,7 @@ fun ConfirmPayBillDialog(
         title = { Text("Confirm Payment", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
         text = {
             Text(
-                "Record $billTypeLabel of $formattedAmount for '$billName' and advance its next due date?",
+                "Record $billTypeLabel of $formattedAmount for '$billName'$schedulePart and advance its next due date?",
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center
             )
@@ -392,6 +402,93 @@ fun ConfirmPayBillDialog(
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
             ) { Text("Pay Now", fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
+        }
+    )
+}
+
+@Composable
+fun ConfirmSettleOverdueDialog(
+    billName: String,
+    billTypeLabel: String,
+    singleFormattedAmount: String,
+    totalFormattedAmount: String,
+    dueDates: List<String>,
+    scheduleTime: String?,
+    dateFormat: String,
+    nextDateAfterSettle: String,
+    onSettleAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    val timeSuffix = scheduleTime?.takeIf { it.isNotBlank() }?.let { " • ${DateFormatUtils.formatTime12h(it)}" } ?: ""
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        shape = RoundedCornerShape(22.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.warningSubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = colors.warning, modifier = Modifier.size(22.dp))
+            }
+        },
+        title = {
+            Text(
+                "Settle ${dueDates.size} Overdue Entries",
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    "Record ${dueDates.size} $billTypeLabel entries of $singleFormattedAmount each (Total: $totalFormattedAmount) for '$billName' at their scheduled date & time:",
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 168.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceSubtle)
+                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    dueDates.forEach { d ->
+                        Text(
+                            text = "${DateFormatUtils.formatDate(d, dateFormat)}$timeSuffix",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+                Text(
+                    "Next due date will advance to ${DateFormatUtils.formatDate(nextDateAfterSettle, dateFormat)}.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onSettleAll,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+            ) { Text("Settle All (${dueDates.size})", fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
@@ -643,25 +740,38 @@ fun UrpAmountDialer(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Top row: all operators
+        // Top row: C, %, ÷, × (C and % directly above 7 and 8)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf('/' to "÷", '*' to "×", '-' to "-", '+' to "+").forEach { (op, label) ->
-                AmountDialerKey(
-                    label = label,
-                    onClick = { appendOperator(op) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            AmountDialerKey(
+                label = "C",
+                onClick = { onAmountChange("") },
+                modifier = Modifier.weight(1f)
+            )
+            AmountDialerKey(
+                label = "%",
+                onClick = { applyPercent() },
+                modifier = Modifier.weight(1f)
+            )
+            AmountDialerKey(
+                label = "÷",
+                onClick = { appendOperator('/') },
+                modifier = Modifier.weight(1f)
+            )
+            AmountDialerKey(
+                label = "×",
+                onClick = { appendOperator('*') },
+                modifier = Modifier.weight(1f)
+            )
         }
-        // Row 2: 1 2 3 C
+        // Row 2: 7 8 9 -
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            listOf("1", "2", "3").forEach { digit ->
+            listOf("7", "8", "9").forEach { digit ->
                 AmountDialerKey(
                     label = digit,
                     onClick = { appendChar(digit) },
@@ -669,12 +779,12 @@ fun UrpAmountDialer(
                 )
             }
             AmountDialerKey(
-                label = "C",
-                onClick = { onAmountChange("") },
+                label = "-",
+                onClick = { appendOperator('-') },
                 modifier = Modifier.weight(1f)
             )
         }
-        // Row 3: 4 5 6 %
+        // Row 3: 4 5 6 +
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -687,12 +797,12 @@ fun UrpAmountDialer(
                 )
             }
             AmountDialerKey(
-                label = "%",
-                onClick = { applyPercent() },
+                label = "+",
+                onClick = { appendOperator('+') },
                 modifier = Modifier.weight(1f)
             )
         }
-        // Rows 4 & 5: (7 8 9 / . 0 ⌫) + (= spanning 2 rows)
+        // Rows 4 & 5: (1 2 3 / . 0 ⌫) + (= spanning 2 rows)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -705,7 +815,7 @@ fun UrpAmountDialer(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("7", "8", "9").forEach { digit ->
+                    listOf("1", "2", "3").forEach { digit ->
                         AmountDialerKey(
                             label = digit,
                             onClick = { appendChar(digit) },

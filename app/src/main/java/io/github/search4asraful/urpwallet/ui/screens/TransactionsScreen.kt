@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
@@ -43,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -142,8 +144,20 @@ fun TransactionsScreen(
     var showDateRangePicker by remember { mutableStateOf(false) }
     val hasDateRange = state.txFilter.startDate != null || state.txFilter.endDate != null
 
-    val grouped = remember(state.filteredTransactions) {
-        state.filteredTransactions.groupBy { it.transaction.date }
+    val pageSizes = remember { listOf(25, 50, 100, 500) }
+    var pageSize by remember { mutableStateOf(25) }
+    var currentPage by remember(state.txFilter) { mutableStateOf(1) }
+    val totalItems = state.filteredTransactions.size
+    val totalPages = ((totalItems + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val safePage = currentPage.coerceIn(1, totalPages)
+    if (safePage != currentPage) currentPage = safePage
+
+    val pagedTransactions = remember(state.filteredTransactions, safePage, pageSize) {
+        state.filteredTransactions.drop((safePage - 1) * pageSize).take(pageSize)
+    }
+
+    val grouped = remember(pagedTransactions) {
+        pagedTransactions.groupBy { it.transaction.date }
     }
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val yesterdayStr = remember { LocalDate.now().minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE) }
@@ -348,9 +362,9 @@ fun TransactionsScreen(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (grouped.isEmpty()) {
                 item {
@@ -370,16 +384,17 @@ fun TransactionsScreen(
                         }
                         Text(
                             headerTitle,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = colors.textMuted,
-                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                            modifier = Modifier.padding(top = 4.dp, bottom = 0.dp)
                         )
                     }
                     items(txsForDate, key = { it.transaction.id }) { item ->
                         val tx = item.transaction
                         val iconTint = parseHexColor(item.categoryColor, colors.primary)
                         UrpCard(
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
                             modifier = Modifier.combinedClickable(
                                 onClick = {
                                     if (selectionMode) {
@@ -398,7 +413,7 @@ fun TransactionsScreen(
                             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 if (selectionMode) {
                                     Box(
-                                        modifier = Modifier.size(42.dp),
+                                        modifier = Modifier.size(34.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Checkbox(
@@ -412,7 +427,7 @@ fun TransactionsScreen(
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .size(42.dp)
+                                            .size(34.dp)
                                             .clip(CircleShape)
                                             .background(iconTint.copy(alpha = 0.14f)),
                                         contentAlignment = Alignment.Center
@@ -421,11 +436,11 @@ fun TransactionsScreen(
                                             imageVector = if (tx.txType == TransactionType.TRANSFER) Icons.Default.SwapHoriz else iconForName(item.categoryIcon),
                                             contentDescription = null,
                                             tint = iconTint,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.width(12.dp))
+                                Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         tx.payee?.takeIf { it.isNotBlank() } ?: item.categoryName ?: tx.txType.displayName,
@@ -462,6 +477,111 @@ fun TransactionsScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        if (totalItems > 0) {
+            var showPageSizeMenu by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.surface)
+                    .border(width = 1.dp, color = colors.border, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                            .clickable { showPageSizeMenu = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "$pageSize / page",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                        Icon(
+                            Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Select page size",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showPageSizeMenu,
+                        onDismissRequest = { showPageSizeMenu = false }
+                    ) {
+                        pageSizes.forEach { size ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "$size per page",
+                                        fontWeight = if (pageSize == size) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (pageSize == size) colors.primary else colors.textPrimary
+                                    )
+                                },
+                                onClick = {
+                                    pageSize = size
+                                    currentPage = 1
+                                    showPageSizeMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .clickable(enabled = safePage > 1) { currentPage = safePage - 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronLeft,
+                            contentDescription = "Previous page",
+                            tint = if (safePage > 1) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Text(
+                        text = "$safePage / $totalPages",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+                            .clickable(enabled = safePage < totalPages) { currentPage = safePage + 1 },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = "Next page",
+                            tint = if (safePage < totalPages) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }

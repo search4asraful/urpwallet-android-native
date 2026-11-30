@@ -16,6 +16,9 @@ import io.github.search4asraful.urpwallet.MainActivity
 import io.github.search4asraful.urpwallet.R
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Local notification helper for auto-recorded recurring bills and app release updates.
@@ -63,6 +66,56 @@ object UrpNotificationHelper {
         return true
     }
 
+    private val shortDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+
+    private fun formatShortDate(isoDate: String): String =
+        runCatching { LocalDate.parse(isoDate, DateTimeFormatter.ISO_LOCAL_DATE).format(shortDateFmt) }
+            .getOrDefault(isoDate)
+
+    /**
+     * Groups auto-recorded recurring bill transactions by bill name, including the date range
+     * and total amount per bill so repeated overdue entries appear as a single entry.
+     */
+    fun formatAutoRecordedSummary(recorded: List<TransactionWithDetails>): Pair<String, String> {
+        val grouped = recorded.groupBy { item ->
+            val tx = item.transaction
+            tx.note?.removePrefix("Recurring: ")?.takeIf { it.isNotBlank() }
+                ?: tx.payee?.takeIf { it.isNotBlank() }
+                ?: "Recurring Bill"
+        }
+
+        val entries = grouped.entries.map { (name, items) ->
+            val count = items.size
+            val total = items.sumOf { it.transaction.amount }
+            val currency = items.first().transaction.currency
+            val formattedTotal = CurrencyManager.formatCurrency(total, currency, false)
+            val dates = items.map { it.transaction.date }.sorted()
+            val minDate = dates.first()
+            val maxDate = dates.last()
+            val range = if (minDate == maxDate) {
+                formatShortDate(minDate)
+            } else {
+                "${formatShortDate(minDate)} – ${formatShortDate(maxDate)}"
+            }
+            if (count == 1) {
+                "$name: $formattedTotal ($range)"
+            } else {
+                "$name ×$count: $formattedTotal ($range)"
+            }
+        }
+
+        val title = if (grouped.size == 1) {
+            val singleName = grouped.keys.first()
+            if (recorded.size == 1) "Auto-Recorded: $singleName"
+            else "Auto-Recorded: $singleName (×${recorded.size})"
+        } else {
+            "${grouped.size} Recurring Bills Auto-Recorded (${recorded.size} entries)"
+        }
+
+        val body = entries.joinToString("\n")
+        return title to body
+    }
+
     fun notifyAutoRecordedBills(context: Context, recorded: List<TransactionWithDetails>) {
         if (recorded.isEmpty() || !canNotify(context)) return
         ensureChannels(context)
@@ -76,21 +129,7 @@ object UrpNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = if (recorded.size == 1) {
-            "Auto-Recorded: ${recorded.first().transaction.payee ?: "Recurring Bill"}"
-        } else {
-            "${recorded.size} Recurring Bills Auto-Recorded"
-        }
-
-        val body = if (recorded.size == 1) {
-            val tx = recorded.first().transaction
-            "${CurrencyManager.formatCurrency(tx.amount, tx.currency, false)} • ${recorded.first().accountName ?: "Account"}"
-        } else {
-            recorded.joinToString(", ") {
-                val tx = it.transaction
-                "${tx.payee ?: "Bill"} (${CurrencyManager.formatCurrency(tx.amount, tx.currency, false)})"
-            }
-        }
+        val (title, body) = formatAutoRecordedSummary(recorded)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BILLS)
             .setSmallIcon(R.mipmap.ic_launcher)

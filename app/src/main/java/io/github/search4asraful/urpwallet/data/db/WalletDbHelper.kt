@@ -14,7 +14,7 @@ class WalletDbHelper(
 
     companion object {
         const val DEFAULT_DB_NAME = "wallet.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 5
 
         private val MIGRATION_1_STATEMENTS = listOf(
             """
@@ -69,6 +69,7 @@ class WalletDbHelper(
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 amount REAL NOT NULL,
+                currency TEXT,
                 period TEXT NOT NULL DEFAULT 'monthly',
                 category_id TEXT,
                 category_ids TEXT,
@@ -83,12 +84,14 @@ class WalletDbHelper(
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
                 amount REAL NOT NULL,
+                currency TEXT,
                 type TEXT NOT NULL DEFAULT 'expense',
                 account_id TEXT NOT NULL,
                 category_id TEXT,
                 payee TEXT,
                 frequency TEXT NOT NULL DEFAULT 'monthly',
                 next_date TEXT NOT NULL,
+                next_time TEXT,
                 auto_record INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL,
@@ -102,6 +105,8 @@ class WalletDbHelper(
                 type TEXT NOT NULL,
                 person_name TEXT NOT NULL,
                 amount REAL NOT NULL,
+                currency TEXT,
+                account_id TEXT,
                 settled_amount REAL NOT NULL DEFAULT 0.0,
                 due_date TEXT,
                 notes TEXT,
@@ -236,6 +241,68 @@ class WalletDbHelper(
                 db.execSQL(
                     "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                     arrayOf(3, "add_budget_category_ids", now)
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+        if (!applied.contains(4)) {
+            db.beginTransaction()
+            try {
+                var hasNextTime = false
+                db.rawQuery("PRAGMA table_info(bills_subscriptions)", null).use { c ->
+                    val nameIdx = c.getColumnIndex("name")
+                    while (c.moveToNext()) {
+                        if (nameIdx >= 0 && c.getString(nameIdx) == "next_time") {
+                            hasNextTime = true
+                            break
+                        }
+                    }
+                }
+                if (!hasNextTime) {
+                    db.execSQL("ALTER TABLE bills_subscriptions ADD COLUMN next_time TEXT")
+                }
+
+                db.execSQL(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    arrayOf(4, "add_bill_next_time", now)
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+        if (!applied.contains(5)) {
+            db.beginTransaction()
+            try {
+                fun hasColumn(table: String, col: String): Boolean {
+                    db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                        val nameIdx = c.getColumnIndex("name")
+                        while (c.moveToNext()) {
+                            if (nameIdx >= 0 && c.getString(nameIdx) == col) return true
+                        }
+                    }
+                    return false
+                }
+                if (!hasColumn("budgets", "currency")) {
+                    db.execSQL("ALTER TABLE budgets ADD COLUMN currency TEXT")
+                }
+                if (!hasColumn("bills_subscriptions", "currency")) {
+                    db.execSQL("ALTER TABLE bills_subscriptions ADD COLUMN currency TEXT")
+                }
+                if (!hasColumn("debts", "currency")) {
+                    db.execSQL("ALTER TABLE debts ADD COLUMN currency TEXT")
+                }
+                if (!hasColumn("debts", "account_id")) {
+                    db.execSQL("ALTER TABLE debts ADD COLUMN account_id TEXT")
+                }
+
+                db.execSQL(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    arrayOf(5, "add_currency_and_debt_account", now)
                 )
                 db.setTransactionSuccessful()
             } finally {

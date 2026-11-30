@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
@@ -112,6 +113,7 @@ fun SettingsScreen(
     onBackupNowGDrive: () -> Unit,
     onRefreshGDriveBackups: () -> Unit,
     onRestoreGDrive: (String) -> Unit,
+    onDeleteGDrive: (String) -> Unit,
     onDisconnectGDrive: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDismissUpdateDialog: () -> Unit,
@@ -596,6 +598,7 @@ fun SettingsScreen(
             onBackupNow = onBackupNowGDrive,
             onRefreshBackups = onRefreshGDriveBackups,
             onRestore = onRestoreGDrive,
+            onDeleteBackup = onDeleteGDrive,
             onDisconnect = onDisconnectGDrive
         )
     }
@@ -637,6 +640,7 @@ fun GDriveConfigSheet(
     onBackupNow: () -> Unit,
     onRefreshBackups: () -> Unit,
     onRestore: (String) -> Unit,
+    onDeleteBackup: (String) -> Unit,
     onDisconnect: () -> Unit
 ) {
     val colors = LocalUrpColors.current
@@ -958,6 +962,7 @@ fun GDriveConfigSheet(
                             }
                         }
                         if (state.gdriveBackups.isNotEmpty()) {
+                            var deletingBackup by remember { mutableStateOf<io.github.search4asraful.urpwallet.sync.BackupFileInfo?>(null) }
                             HorizontalDivider(color = colors.border)
                             state.gdriveBackups.forEach { file ->
                                 Row(
@@ -979,10 +984,26 @@ fun GDriveConfigSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    IconButton(onClick = { onRestore(file.id) }, modifier = Modifier.size(34.dp)) {
-                                        Icon(Icons.Default.Restore, contentDescription = "Restore", tint = colors.primary, modifier = Modifier.size(20.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { onRestore(file.id) }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Default.Restore, contentDescription = "Restore", tint = colors.primary, modifier = Modifier.size(20.dp))
+                                        }
+                                        IconButton(onClick = { deletingBackup = file }, modifier = Modifier.size(34.dp)) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete backup", tint = colors.danger, modifier = Modifier.size(19.dp))
+                                        }
                                     }
                                 }
+                            }
+                            deletingBackup?.let { target ->
+                                io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog(
+                                    title = "Delete Backup",
+                                    message = "Delete backup from ${formatBackupTimestamp(target)} on Google Drive?",
+                                    onConfirm = {
+                                        onDeleteBackup(target.id)
+                                        deletingBackup = null
+                                    },
+                                    onDismiss = { deletingBackup = null }
+                                )
                             }
                         }
                     }

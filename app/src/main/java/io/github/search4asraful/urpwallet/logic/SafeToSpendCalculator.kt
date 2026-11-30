@@ -40,7 +40,8 @@ object SafeToSpendCalculator {
 
     fun calculateSafeToSpend(
         budgets: List<BudgetWithProgress>,
-        currentDate: LocalDate
+        currentDate: LocalDate,
+        baseCurrency: String? = null
     ): SafeToSpendResult {
         val totalDays = daysInMonth(currentDate)
         val daysLeft = daysRemainingInMonth(currentDate)
@@ -50,8 +51,19 @@ object SafeToSpendCalculator {
         val pacingList = mutableListOf<BudgetPacing>()
 
         for (b in budgets) {
-            totalBudgeted += b.budget.amount
-            totalSpent += b.spent
+            val budgetCurr = b.budget.currency?.takeIf { it.isNotBlank() } ?: baseCurrency
+            val convAmount = if (baseCurrency != null && budgetCurr != null && budgetCurr != baseCurrency) {
+                CurrencyManager.convertCurrency(b.budget.amount, budgetCurr, baseCurrency)
+            } else {
+                b.budget.amount
+            }
+            val convSpent = if (baseCurrency != null && budgetCurr != null && budgetCurr != baseCurrency) {
+                CurrencyManager.convertCurrency(b.spent, budgetCurr, baseCurrency)
+            } else {
+                b.spent
+            }
+            totalBudgeted += convAmount
+            totalSpent += convSpent
 
             val remaining = b.budget.amount - b.spent
             val isOver = b.spent > b.budget.amount

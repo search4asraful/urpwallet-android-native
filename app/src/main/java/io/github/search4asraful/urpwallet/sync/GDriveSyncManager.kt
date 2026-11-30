@@ -292,6 +292,18 @@ class GDriveSyncManager(
         }
     }
 
+    fun deleteBackup(fileId: String): Result<Unit> = runCatching {
+        val token = ensureValidAccessToken()
+        val req = Request.Builder()
+            .url("https://www.googleapis.com/drive/v3/files/$fileId")
+            .header("Authorization", "Bearer $token")
+            .delete()
+            .build()
+        httpClient.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful && resp.code != 404) error("Delete failed: HTTP ${resp.code}")
+        }
+    }
+
     fun scheduleAutoBackup(context: Context) {
         val s = loadSettings()
         val wm = WorkManager.getInstance(context)

@@ -115,6 +115,7 @@ fun BudgetsScreen(
             }
         } else {
             items(state.budgets, key = { it.budget.id }) { item ->
+                val budgetCurrency = item.budget.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
                 val isOver = item.spent > item.budget.amount
                 val isNear = !isOver && item.spentPercentage >= 80.0
                 val barColor = when {
@@ -154,12 +155,12 @@ fun BudgetsScreen(
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            "Spent ${CurrencyManager.formatCurrency(item.spent, state.baseCurrency, state.privacyMode)} (${item.spentPercentage.toInt()}%)",
+                            "Spent ${CurrencyManager.formatCurrency(item.spent, budgetCurrency, state.privacyMode)} (${item.spentPercentage.toInt()}%)",
                             style = UrpTextStyles.amountSmall,
                             color = colors.textSecondary
                         )
                         Text(
-                            "Limit ${CurrencyManager.formatCurrency(item.budget.amount, state.baseCurrency, state.privacyMode)}",
+                            "Limit ${CurrencyManager.formatCurrency(item.budget.amount, budgetCurrency, state.privacyMode)}",
                             style = UrpTextStyles.amountSmall,
                             color = colors.textMuted
                         )
@@ -173,17 +174,18 @@ fun BudgetsScreen(
         BudgetFormModal(
             existing = editing,
             categories = state.categories.filter { it.categoryType == CategoryType.EXPENSE },
+            defaultCurrency = state.baseCurrency,
             dateFormat = state.dateFormat,
             onDismiss = {
                 showAdd = false
                 editing = null
             },
-            onSave = { name, amount, period, catIds, start, end ->
+            onSave = { name, amount, currency, period, catIds, start, end ->
                 val cur = editing
                 if (cur == null) {
-                    onCreateBudget(CreateBudgetInput(name = name, amount = amount, period = period, categoryId = catIds.firstOrNull(), categoryIds = catIds, startDate = start, endDate = end))
+                    onCreateBudget(CreateBudgetInput(name = name, amount = amount, currency = currency, period = period, categoryId = catIds.firstOrNull(), categoryIds = catIds, startDate = start, endDate = end))
                 } else {
-                    onUpdateBudget(cur.budget.id, UpdateBudgetInput(name = name, amount = amount, period = period, categoryIds = catIds, startDate = start, endDate = end))
+                    onUpdateBudget(cur.budget.id, UpdateBudgetInput(name = name, amount = amount, currency = currency, period = period, categoryIds = catIds, startDate = start, endDate = end))
                 }
                 showAdd = false
                 editing = null
@@ -215,14 +217,16 @@ fun BudgetsScreen(
 fun BudgetFormModal(
     existing: BudgetWithProgress?,
     categories: List<Category>,
+    defaultCurrency: String = "BDT",
     dateFormat: String = "YYYY-MM-DD",
     onDismiss: () -> Unit,
-    onSave: (String, Double, BudgetPeriod, List<String>, String, String) -> Unit,
+    onSave: (String, Double, String, BudgetPeriod, List<String>, String, String) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val ym = YearMonth.now()
     var name by remember { mutableStateOf(existing?.budget?.name ?: "") }
     var amountStr by remember { mutableStateOf(existing?.budget?.amount?.toString() ?: "") }
+    var currency by remember { mutableStateOf(existing?.budget?.currency?.takeIf { it.isNotBlank() } ?: defaultCurrency) }
     var period by remember { mutableStateOf(existing?.budget?.period ?: BudgetPeriod.MONTHLY) }
     var selectedCatIds by remember {
         mutableStateOf(
@@ -255,9 +259,16 @@ fun BudgetFormModal(
                 label = "Budget Limit",
                 value = amountStr,
                 onValueChange = { amountStr = it },
+                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
                 accentColor = colors.primary
             )
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Budget Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            DropdownSelector(
+                label = "Currency",
+                selectedText = currency,
+                options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
+                onSelect = { currency = it }
+            )
             DropdownSelector(
                 label = "Period",
                 selectedText = period.displayName,
@@ -300,7 +311,7 @@ fun BudgetFormModal(
             saveEnabled = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
             onSave = {
                 val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                if (name.isNotBlank() && amt > 0.0) onSave(name.trim(), amt, period, selectedCatIds, startDate, endDate)
+                if (name.isNotBlank() && amt > 0.0) onSave(name.trim(), amt, currency, period, selectedCatIds, startDate, endDate)
             },
             onDelete = onDelete
         )

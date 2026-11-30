@@ -18,9 +18,11 @@ import java.time.format.DateTimeFormatter
 enum class AccountType(val dbValue: String, val displayName: String) {
     @SerialName("cash") CASH("cash", "Cash"),
     @SerialName("bank") BANK("bank", "Bank"),
+    @SerialName("mfs") MFS("mfs", "Mobile Banking (MFS)"),
     @SerialName("credit_card") CREDIT_CARD("credit_card", "Credit Card"),
     @SerialName("savings") SAVINGS("savings", "Savings"),
     @SerialName("investment") INVESTMENT("investment", "Investment"),
+    @SerialName("crypto") CRYPTO("crypto", "Crypto"),
     @SerialName("loan") LOAN("loan", "Loan");
 
     companion object {
@@ -252,6 +254,7 @@ data class Budget(
     val id: String,
     val name: String,
     val amount: Double,
+    val currency: String? = null,
     val period: BudgetPeriod = BudgetPeriod.MONTHLY,
     @SerialName("category_id") val categoryId: String? = null,
     @SerialName("category_ids") val categoryIds: List<String> = emptyList(),
@@ -274,6 +277,7 @@ data class CreateBudgetInput(
     val id: String? = null,
     val name: String,
     val amount: Double,
+    val currency: String? = null,
     val period: BudgetPeriod = BudgetPeriod.MONTHLY,
     val categoryId: String? = null,
     val categoryIds: List<String> = emptyList(),
@@ -284,6 +288,7 @@ data class CreateBudgetInput(
 data class UpdateBudgetInput(
     val name: String? = null,
     val amount: Double? = null,
+    val currency: String? = null,
     val period: BudgetPeriod? = null,
     val categoryId: String? = null,
     val updateCategoryId: Boolean = false,
@@ -311,12 +316,14 @@ data class BillSubscription(
     val id: String,
     val name: String,
     val amount: Double,
+    val currency: String? = null,
     @SerialName("bill_type") val billType: TransactionType = TransactionType.EXPENSE,
     @SerialName("account_id") val accountId: String,
     @SerialName("category_id") val categoryId: String? = null,
     val payee: String? = null,
     val frequency: BillFrequency = BillFrequency.MONTHLY,
     @SerialName("next_date") val nextDate: String,
+    @SerialName("next_time") val nextTime: String? = null,
     @SerialName("auto_record") val autoRecord: Boolean = false,
     @SerialName("is_active") val isActive: Boolean = true,
     @SerialName("created_at") val createdAt: String
@@ -325,6 +332,7 @@ data class BillSubscription(
 data class BillWithDetails(
     val bill: BillSubscription,
     val accountName: String? = null,
+    val accountCurrency: String? = null,
     val categoryName: String? = null,
     val categoryColor: String? = null,
     val categoryIcon: String? = null
@@ -334,12 +342,14 @@ data class CreateBillInput(
     val id: String? = null,
     val name: String,
     val amount: Double,
+    val currency: String? = null,
     val billType: TransactionType = TransactionType.EXPENSE,
     val accountId: String,
     val categoryId: String? = null,
     val payee: String? = null,
     val frequency: BillFrequency = BillFrequency.MONTHLY,
     val nextDate: String,
+    val nextTime: String? = null,
     val autoRecord: Boolean = false,
     val isActive: Boolean = true
 )
@@ -347,6 +357,7 @@ data class CreateBillInput(
 data class UpdateBillInput(
     val name: String? = null,
     val amount: Double? = null,
+    val currency: String? = null,
     val billType: TransactionType? = null,
     val accountId: String? = null,
     val categoryId: String? = null,
@@ -355,6 +366,8 @@ data class UpdateBillInput(
     val updatePayee: Boolean = false,
     val frequency: BillFrequency? = null,
     val nextDate: String? = null,
+    val nextTime: String? = null,
+    val updateNextTime: Boolean = false,
     val autoRecord: Boolean? = null,
     val isActive: Boolean? = null
 )
@@ -389,6 +402,8 @@ data class Debt(
     @SerialName("debt_type") val debtType: DebtType,
     @SerialName("person_name") val personName: String,
     val amount: Double,
+    val currency: String? = null,
+    @SerialName("account_id") val accountId: String? = null,
     @SerialName("settled_amount") val settledAmount: Double = 0.0,
     @SerialName("due_date") val dueDate: String? = null,
     val notes: String? = null,
@@ -401,6 +416,8 @@ data class CreateDebtInput(
     val debtType: DebtType,
     val personName: String,
     val amount: Double,
+    val currency: String? = null,
+    val accountId: String? = null,
     val settledAmount: Double = 0.0,
     val dueDate: String? = null,
     val notes: String? = null
@@ -410,6 +427,9 @@ data class UpdateDebtInput(
     val debtType: DebtType? = null,
     val personName: String? = null,
     val amount: Double? = null,
+    val currency: String? = null,
+    val accountId: String? = null,
+    val updateAccountId: Boolean = false,
     val settledAmount: Double? = null,
     val dueDate: String? = null,
     val updateDueDate: Boolean = false,

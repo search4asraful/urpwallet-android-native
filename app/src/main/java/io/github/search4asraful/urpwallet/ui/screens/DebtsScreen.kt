@@ -81,9 +81,17 @@ fun DebtsScreen(
 
     val displayed = state.debts.filter { filterType == null || it.debtType == filterType }
     val owedToMe = state.debts.filter { it.debtType == DebtType.LOAN_OWED_TO_ME && it.status == DebtStatus.ACTIVE }
-        .sumOf { (it.amount - it.settledAmount).coerceAtLeast(0.0) }
+        .sumOf { d ->
+            val rem = (d.amount - d.settledAmount).coerceAtLeast(0.0)
+            val dCurr = d.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
+            CurrencyManager.convertCurrency(rem, dCurr, state.baseCurrency)
+        }
     val iOwe = state.debts.filter { it.debtType == DebtType.DEBT_I_OWE && it.status == DebtStatus.ACTIVE }
-        .sumOf { (it.amount - it.settledAmount).coerceAtLeast(0.0) }
+        .sumOf { d ->
+            val rem = (d.amount - d.settledAmount).coerceAtLeast(0.0)
+            val dCurr = d.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
+            CurrencyManager.convertCurrency(rem, dCurr, state.baseCurrency)
+        }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -139,6 +147,8 @@ fun DebtsScreen(
             }
         } else {
             items(displayed, key = { it.id }) { debt ->
+                val debtCurr = debt.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
+                val linkedAccountName = debt.accountId?.let { aid -> state.accounts.firstOrNull { it.id == aid }?.name }
                 val remaining = (debt.amount - debt.settledAmount).coerceAtLeast(0.0)
                 val progress = if (debt.amount > 0.0) (debt.settledAmount / debt.amount).toFloat() else 0f
                 val accent = if (debt.debtType == DebtType.LOAN_OWED_TO_ME) colors.primary else colors.danger
@@ -158,8 +168,11 @@ fun DebtsScreen(
                                 StatusPill(debt.status.displayName, accent, pillBg)
                             }
                             Text(
-                                debt.debtType.displayName +
-                                    (debt.dueDate?.let { " • Due ${DateFormatUtils.formatDate(it, state.dateFormat)}" } ?: ""),
+                                buildString {
+                                    append(debt.debtType.displayName)
+                                    if (!linkedAccountName.isNullOrBlank()) append(" • $linkedAccountName")
+                                    debt.dueDate?.let { append(" • Due ${DateFormatUtils.formatDate(it, state.dateFormat)}") }
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted,
                                 maxLines = 1,
@@ -179,12 +192,12 @@ fun DebtsScreen(
                     Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
-                            "Remaining ${CurrencyManager.formatCurrency(remaining, state.baseCurrency, state.privacyMode)}",
+                            "Remaining ${CurrencyManager.formatCurrency(remaining, debtCurr, state.privacyMode)}",
                             style = UrpTextStyles.amountSmall,
                             color = accent
                         )
                         Text(
-                            "Total ${CurrencyManager.formatCurrency(debt.amount, state.baseCurrency, state.privacyMode)}",
+                            "Total ${CurrencyManager.formatCurrency(debt.amount, debtCurr, state.privacyMode)}",
                             style = UrpTextStyles.amountSmall,
                             color = colors.textMuted
                         )
@@ -197,17 +210,19 @@ fun DebtsScreen(
     if (showAdd || editing != null) {
         DebtFormModal(
             existing = editing,
+            accounts = state.accounts.filter { !it.isArchived },
+            baseCurrency = state.baseCurrency,
             dateFormat = state.dateFormat,
             onDismiss = {
                 showAdd = false
                 editing = null
             },
-            onSave = { type, person, amount, settled, due, notes ->
+            onSave = { type, person, amount, currency, accountId, settled, due, notes ->
                 val cur = editing
                 if (cur == null) {
-                    onCreateDebt(CreateDebtInput(debtType = type, personName = person, amount = amount, settledAmount = settled, dueDate = due, notes = notes))
+                    onCreateDebt(CreateDebtInput(debtType = type, personName = person, amount = amount, currency = currency, accountId = accountId, settledAmount = settled, dueDate = due, notes = notes))
                 } else {
-                    onUpdateDebt(cur.id, UpdateDebtInput(debtType = type, personName = person, amount = amount, settledAmount = settled, dueDate = due, updateDueDate = true, notes = notes, updateNotes = true))
+                    onUpdateDebt(cur.id, UpdateDebtInput(debtType = type, personName = person, amount = amount, currency = currency, accountId = accountId, updateAccountId = true, settledAmount = settled, dueDate = due, updateDueDate = true, notes = notes, updateNotes = true))
                 }
                 showAdd = false
                 editing = null
@@ -225,6 +240,7 @@ fun DebtsScreen(
         RepayDebtModal(
             debt = debt,
             accounts = state.accounts.filter { !it.isArchived },
+            baseCurrency = state.baseCurrency,
             onDismiss = { repaying = null },
             onConfirm = { amt, accId ->
                 onRecordPayment(debt.id, amt, accId)
@@ -250,14 +266,24 @@ fun DebtsScreen(
 @Composable
 fun DebtFormModal(
     existing: Debt?,
+    accounts: List<Account>,
+    baseCurrency: String = "BDT",
     dateFormat: String = "YYYY-MM-DD",
     onDismiss: () -> Unit,
-    onSave: (DebtType, String, Double, Double, String?, String?) -> Unit,
+    onSave: (DebtType, String, Double, String, String?, Double, String?, String?) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     var type by remember { mutableStateOf(existing?.debtType ?: DebtType.DEBT_I_OWE) }
     var person by remember { mutableStateOf(existing?.personName ?: "") }
     var amountStr by remember { mutableStateOf(existing?.amount?.toString() ?: "") }
+    var accountId by remember { mutableStateOf(existing?.accountId ?: "") }
+    var currency by remember {
+        mutableStateOf(
+            existing?.currency?.takeIf { it.isNotBlank() }
+                ?: accounts.firstOrNull { it.id == accountId }?.currency
+                ?: baseCurrency
+        )
+    }
     var settledStr by remember { mutableStateOf((existing?.settledAmount ?: 0.0).toString()) }
     var dueDate by remember { mutableStateOf(existing?.dueDate ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
@@ -290,13 +316,32 @@ fun DebtFormModal(
                 label = "Total Amount",
                 value = amountStr,
                 onValueChange = { amountStr = it },
+                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
                 accentColor = activeAccent
             )
             OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("Person Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+            DropdownSelector(
+                label = if (existing == null) "Account (records transaction)" else "Linked Account",
+                selectedText = accounts.firstOrNull { it.id == accountId }?.let { "${it.name} (${it.currency})" } ?: "None (no transaction)",
+                options = listOf("" to "None (no transaction)") + accounts.map { it.id to "${it.name} (${it.currency})" },
+                onSelect = { newId ->
+                    accountId = newId
+                    accounts.firstOrNull { it.id == newId }?.let { acc ->
+                        currency = acc.currency
+                    }
+                }
+            )
+            DropdownSelector(
+                label = "Currency",
+                selectedText = currency,
+                options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
+                onSelect = { currency = it }
+            )
             UrpAmountInputCard(
                 label = "Already Settled",
                 value = settledStr,
                 onValueChange = { settledStr = it },
+                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
                 accentColor = activeAccent
             )
             UrpDatePickerField(
@@ -318,7 +363,7 @@ fun DebtFormModal(
                 val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
                 val set = settledStr.toDoubleOrNull() ?: 0.0
                 if (person.isNotBlank() && amt > 0.0) {
-                    onSave(type, person.trim(), amt, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
+                    onSave(type, person.trim(), amt, currency, accountId.takeIf { it.isNotBlank() }, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
                 }
             },
             onDelete = onDelete
@@ -331,13 +376,15 @@ fun DebtFormModal(
 fun RepayDebtModal(
     debt: Debt,
     accounts: List<Account>,
+    baseCurrency: String = "BDT",
     onDismiss: () -> Unit,
     onConfirm: (Double, String?) -> Unit
 ) {
     val colors = LocalUrpColors.current
+    val debtCurr = debt.currency?.takeIf { it.isNotBlank() } ?: baseCurrency
     val remaining = (debt.amount - debt.settledAmount).coerceAtLeast(0.0)
     var payStr by remember { mutableStateOf(remaining.toString()) }
-    var accountId by remember { mutableStateOf(accounts.firstOrNull()?.id ?: "") }
+    var accountId by remember { mutableStateOf(debt.accountId ?: accounts.firstOrNull()?.id ?: "") }
 
     UrpFullScreenModal(onDismiss = onDismiss) {
         UrpModalHeader(
@@ -354,6 +401,7 @@ fun RepayDebtModal(
                 label = "Payment Amount",
                 value = payStr,
                 onValueChange = { payStr = it },
+                currencySymbol = CurrencyManager.getCurrencySymbol(debtCurr),
                 accentColor = colors.primary,
                 inlineDialer = true
             )

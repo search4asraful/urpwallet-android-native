@@ -143,10 +143,11 @@ fun AccountsScreen(
             },
             onSave = { name, type, currency, balance, color, isArch ->
                 val cur = editing
+                val icon = defaultIconForAccountType(type)
                 if (cur == null) {
-                    onCreateAccount(CreateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color))
+                    onCreateAccount(CreateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color, icon = icon))
                 } else {
-                    onUpdateAccount(cur.id, UpdateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color, isArchived = isArch))
+                    onUpdateAccount(cur.id, UpdateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color, icon = icon, isArchived = isArch))
                 }
                 showAdd = false
                 editing = null
@@ -173,10 +174,26 @@ fun AccountsScreen(
     }
 }
 
+private fun defaultIconForAccountType(type: AccountType): String = when (type) {
+    AccountType.CASH -> "Wallet"
+    AccountType.BANK -> "Landmark"
+    AccountType.MFS -> "Smartphone"
+    AccountType.CREDIT_CARD -> "CreditCard"
+    AccountType.SAVINGS -> "PiggyBank"
+    AccountType.INVESTMENT -> "TrendingUp"
+    AccountType.CRYPTO -> "Crypto"
+    AccountType.LOAN -> "AttachMoney"
+}
+
 @Composable
 private fun AccountRowCard(acc: Account, privacyMode: Boolean, onClick: () -> Unit) {
     val colors = LocalUrpColors.current
     val accColor = parseHexColor(acc.color, colors.primary)
+    val effectiveIcon = if (acc.icon == "Wallet" && acc.accountType != AccountType.CASH) {
+        defaultIconForAccountType(acc.accountType)
+    } else {
+        acc.icon
+    }
     UrpCard(onClick = onClick) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -186,7 +203,7 @@ private fun AccountRowCard(acc: Account, privacyMode: Boolean, onClick: () -> Un
                     .background(accColor.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(iconForName(acc.icon), contentDescription = null, tint = accColor)
+                Icon(iconForName(effectiveIcon), contentDescription = null, tint = accColor)
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

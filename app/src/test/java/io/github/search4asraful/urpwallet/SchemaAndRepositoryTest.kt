@@ -75,7 +75,7 @@ class SchemaAndRepositoryTest {
         val versions = dbHelper.readableDatabase.rawQuery("SELECT version FROM schema_migrations ORDER BY version", null).use { c ->
             buildList { while (c.moveToNext()) add(c.getInt(0)) }
         }
-        assertEquals(listOf(1, 2, 3), versions)
+        assertEquals(listOf(1, 2, 3, 4, 5), versions)
     }
 
     @Test
@@ -112,13 +112,41 @@ class SchemaAndRepositoryTest {
         assertEquals(120.0, progress[0].spent, 0.01)
         assertEquals(280.0, progress[0].remaining, 0.01)
 
-        val bill = billRepo.createBill(CreateBillInput(name = "Fiber", amount = 50.0, accountId = acc.id, frequency = BillFrequency.MONTHLY, nextDate = "2026-11-01"))
-        billRepo.executeBillPayment(bill.id)
+        val bill = billRepo.createBill(CreateBillInput(name = "Fiber", amount = 50.0, accountId = acc.id, frequency = BillFrequency.MONTHLY, nextDate = "2026-11-01", nextTime = "08:30"))
+        val recordedBillTx = billRepo.executeBillPayment(bill.id)
+        assertEquals("2026-11-01", recordedBillTx.transaction.date)
+        assertEquals("08:30", recordedBillTx.transaction.time)
         assertEquals("2026-12-01", billRepo.getBill(bill.id).nextDate)
 
-        val debt = debtRepo.createDebt(CreateDebtInput(debtType = DebtType.DEBT_I_OWE, personName = "Alex", amount = 100.0))
+        // Multi-overdue settlement records each occurrence with its respective scheduled date/time
+        val dailyBill = billRepo.createBill(CreateBillInput(name = "Coffee", amount = 10.0, accountId = acc.id, frequency = BillFrequency.DAILY, nextDate = "2026-11-28", nextTime = "09:15"))
+        val settledOverdue = billRepo.settleAllDueOccurrences(
+            dailyBill.id,
+            nowDate = java.time.LocalDate.of(2026, 11, 30),
+            nowTime = java.time.LocalTime.of(10, 0)
+        )
+        assertEquals(3, settledOverdue.size)
+        assertEquals(listOf("2026-11-28", "2026-11-29", "2026-11-30"), settledOverdue.map { it.transaction.date })
+        assertTrue(settledOverdue.all { it.transaction.time == "09:15" })
+        assertEquals("2026-12-01", billRepo.getBill(dailyBill.id).nextDate)
+
+        // Notification grouping by name with date range
+        val (notifTitle, notifBody) = io.github.search4asraful.urpwallet.sync.UrpNotificationHelper.formatAutoRecordedSummary(settledOverdue)
+        assertTrue(notifTitle.contains("Coffee") && notifTitle.contains("3"))
+        assertTrue(notifBody.contains("Coffee ×3") && notifBody.contains("28 Nov 2026 – 30 Nov 2026"))
+
+        val debt = debtRepo.createDebt(CreateDebtInput(debtType = DebtType.DEBT_I_OWE, personName = "Alex", amount = 100.0, currency = "BDT", accountId = acc.id))
+        // Borrowing 100 into acc increases balance, then repaying 100 decreases it back
         val settled = debtRepo.recordDebtPayment(debt.id, 100.0, acc.id)
         assertEquals(DebtStatus.SETTLED, settled.status)
+        assertEquals(acc.id, settled.accountId)
+        assertEquals("BDT", settled.currency)
+
+        val lentDebt = debtRepo.createDebt(CreateDebtInput(debtType = DebtType.LOAN_OWED_TO_ME, personName = "Sam", amount = 40.0, currency = "BDT", accountId = acc.id))
+        assertEquals(acc.id, lentDebt.accountId)
+        val txsAfterLent = txRepo.listTransactions()
+        assertTrue(txsAfterLent.any { it.transaction.txType == TransactionType.EXPENSE && it.transaction.payee == "Sam" && it.transaction.amount == 40.0 })
+        assertTrue(txsAfterLent.any { it.transaction.txType == TransactionType.INCOME && it.transaction.payee == "Alex" && it.transaction.amount == 100.0 })
 
         // Verify JSON backup matches Rust tuple format [["key","value"]]
         val exportedJson = exportImportRepo.exportFullBackupJson()
@@ -128,6 +156,6 @@ class SchemaAndRepositoryTest {
         dbHelper.resetAndSeedDemoData(dbHelper.writableDatabase)
         exportImportRepo.importFullBackupJson(exportedJson)
         assertEquals(1, accountRepo.listAccounts().size)
-        assertEquals(1, debtRepo.listDebts().size)
+        assertEquals(2, debtRepo.listDebts().size)
     }
 }

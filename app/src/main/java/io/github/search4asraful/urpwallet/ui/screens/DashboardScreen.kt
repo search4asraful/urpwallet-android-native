@@ -70,6 +70,7 @@ fun DashboardScreen(
     onNavigateToBills: () -> Unit,
     onNavigateToBudgets: () -> Unit,
     onPayBill: (String) -> Unit,
+    onSettleOverdue: (String) -> Unit = onPayBill,
     onSeedDemo: () -> Unit
 ) {
     val colors = LocalUrpColors.current
@@ -368,16 +369,47 @@ fun DashboardScreen(
     }
 
     payingBill?.let { item ->
-        ConfirmPayBillDialog(
-            billName = item.bill.name,
-            billTypeLabel = item.bill.billType.displayName.lowercase(),
-            formattedAmount = CurrencyManager.formatCurrency(item.bill.amount, curr, false),
-            onConfirm = {
-                onPayBill(item.bill.id)
-                payingBill = null
-            },
-            onDismiss = { payingBill = null }
-        )
+        val billCurr = item.bill.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: curr
+        val dueDates = remember(item.bill) {
+            io.github.search4asraful.urpwallet.data.repository.BillRepository.computeDueOccurrences(item.bill)
+        }
+        if (dueDates.size > 1) {
+            val nextAfter = io.github.search4asraful.urpwallet.data.repository.BillRepository.calculateNextDate(dueDates.last(), item.bill.frequency)
+            io.github.search4asraful.urpwallet.ui.components.ConfirmSettleOverdueDialog(
+                billName = item.bill.name,
+                billTypeLabel = item.bill.billType.displayName.lowercase(),
+                singleFormattedAmount = CurrencyManager.formatCurrency(item.bill.amount, billCurr, false),
+                totalFormattedAmount = CurrencyManager.formatCurrency(item.bill.amount * dueDates.size, billCurr, false),
+                dueDates = dueDates,
+                scheduleTime = item.bill.nextTime,
+                dateFormat = state.dateFormat,
+                nextDateAfterSettle = nextAfter,
+                onSettleAll = {
+                    onSettleOverdue(item.bill.id)
+                    payingBill = null
+                },
+                onDismiss = { payingBill = null }
+            )
+        } else {
+            val schedLabel = buildString {
+                append(DateFormatUtils.formatDate(item.bill.nextDate, state.dateFormat))
+                item.bill.nextTime?.takeIf { it.isNotBlank() }?.let {
+                    append(" • ")
+                    append(DateFormatUtils.formatTime12h(it))
+                }
+            }
+            ConfirmPayBillDialog(
+                billName = item.bill.name,
+                billTypeLabel = item.bill.billType.displayName.lowercase(),
+                formattedAmount = CurrencyManager.formatCurrency(item.bill.amount, billCurr, false),
+                scheduleLabel = schedLabel,
+                onConfirm = {
+                    onPayBill(item.bill.id)
+                    payingBill = null
+                },
+                onDismiss = { payingBill = null }
+            )
+        }
     }
 }
 

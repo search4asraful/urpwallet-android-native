@@ -16,40 +16,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import io.github.search4asraful.urpwallet.R
 
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold)
+val OpenSansFontFamily = FontFamily(
+    Font(R.font.open_sans_regular, FontWeight.Normal),
+    Font(R.font.open_sans_semibold, FontWeight.Medium),
+    Font(R.font.open_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.open_sans_bold, FontWeight.Bold)
 )
 
 object UrpTextStyles {
     val amountHero = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OpenSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 32.sp,
         lineHeight = 38.sp,
-        letterSpacing = (-0.75).sp,
+        letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     )
     val amountLarge = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OpenSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.25).sp,
         fontFeatureSettings = "tnum"
     )
     val amountMedium = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OpenSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.5.sp,
         lineHeight = 20.sp,
-        letterSpacing = (-0.2).sp,
+        letterSpacing = (-0.1).sp,
         fontFeatureSettings = "tnum"
     )
     val amountSmall = TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = OpenSansFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
@@ -243,19 +243,19 @@ fun UrpWalletTheme(
 
     val defaultTypo = Typography()
     val typography = Typography(
-        displayLarge = defaultTypo.displayLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.5).sp),
-        headlineLarge = defaultTypo.headlineLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.5).sp),
-        headlineMedium = defaultTypo.headlineMedium.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.25).sp),
-        headlineSmall = defaultTypo.headlineSmall.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.2).sp),
-        titleLarge = defaultTypo.titleLarge.copy(fontFamily = PlusJakartaSansFontFamily, letterSpacing = (-0.15).sp),
-        titleMedium = defaultTypo.titleMedium.copy(fontFamily = PlusJakartaSansFontFamily),
-        titleSmall = defaultTypo.titleSmall.copy(fontFamily = PlusJakartaSansFontFamily),
-        bodyLarge = defaultTypo.bodyLarge.copy(fontFamily = PlusJakartaSansFontFamily),
-        bodyMedium = defaultTypo.bodyMedium.copy(fontFamily = PlusJakartaSansFontFamily),
-        bodySmall = defaultTypo.bodySmall.copy(fontFamily = PlusJakartaSansFontFamily),
-        labelLarge = defaultTypo.labelLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontWeight = FontWeight.Medium),
-        labelMedium = defaultTypo.labelMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontWeight = FontWeight.Medium),
-        labelSmall = defaultTypo.labelSmall.copy(fontFamily = PlusJakartaSansFontFamily)
+        displayLarge = defaultTypo.displayLarge.copy(fontFamily = OpenSansFontFamily, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+        headlineLarge = defaultTypo.headlineLarge.copy(fontFamily = OpenSansFontFamily, letterSpacing = (-0.5).sp, fontFeatureSettings = "tnum"),
+        headlineMedium = defaultTypo.headlineMedium.copy(fontFamily = OpenSansFontFamily, letterSpacing = (-0.25).sp, fontFeatureSettings = "tnum"),
+        headlineSmall = defaultTypo.headlineSmall.copy(fontFamily = OpenSansFontFamily, letterSpacing = (-0.2).sp, fontFeatureSettings = "tnum"),
+        titleLarge = defaultTypo.titleLarge.copy(fontFamily = OpenSansFontFamily, letterSpacing = (-0.15).sp, fontFeatureSettings = "tnum"),
+        titleMedium = defaultTypo.titleMedium.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum"),
+        titleSmall = defaultTypo.titleSmall.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum"),
+        bodyLarge = defaultTypo.bodyLarge.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum"),
+        bodyMedium = defaultTypo.bodyMedium.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum"),
+        bodySmall = defaultTypo.bodySmall.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum"),
+        labelLarge = defaultTypo.labelLarge.copy(fontFamily = OpenSansFontFamily, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+        labelMedium = defaultTypo.labelMedium.copy(fontFamily = OpenSansFontFamily, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
+        labelSmall = defaultTypo.labelSmall.copy(fontFamily = OpenSansFontFamily, fontFeatureSettings = "tnum")
     )
 
     CompositionLocalProvider(LocalUrpColors provides urpColors) {

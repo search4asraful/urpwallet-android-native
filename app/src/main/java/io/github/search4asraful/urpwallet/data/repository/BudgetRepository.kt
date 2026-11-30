@@ -35,10 +35,14 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
             else -> emptyList()
         }
 
+        val currIdx = c.getColumnIndex("currency")
+        val currency = if (currIdx >= 0 && !c.isNull(currIdx)) c.getString(currIdx)?.takeIf { it.isNotBlank() } else null
+
         return Budget(
             id = c.getString(c.getColumnIndexOrThrow("id")),
             name = c.getString(c.getColumnIndexOrThrow("name")),
             amount = c.getDouble(c.getColumnIndexOrThrow("amount")),
+            currency = currency,
             period = period,
             categoryId = categoryId,
             categoryIds = categoryIds,
@@ -61,6 +65,7 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
             put("id", id)
             put("name", input.name.trim())
             put("amount", input.amount)
+            put("currency", input.currency?.takeIf { it.isNotBlank() })
             put("period", input.period.dbValue)
             put("category_id", primaryCategoryId)
             put("category_ids", categoryIdsJson)
@@ -75,7 +80,7 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
     fun getBudget(id: String): Budget {
         val db = dbHelper.readableDatabase
         return db.rawQuery(
-            "SELECT id, name, amount, period, category_id, category_ids, start_date, end_date, created_at FROM budgets WHERE id = ?",
+            "SELECT id, name, amount, currency, period, category_id, category_ids, start_date, end_date, created_at FROM budgets WHERE id = ?",
             arrayOf(id)
         ).use { c ->
             if (!c.moveToFirst()) throw NoSuchElementException("Budget not found: $id")
@@ -86,7 +91,7 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
     fun listBudgets(): List<Budget> {
         val db = dbHelper.readableDatabase
         return db.rawQuery(
-            "SELECT id, name, amount, period, category_id, category_ids, start_date, end_date, created_at FROM budgets ORDER BY amount DESC, created_at ASC",
+            "SELECT id, name, amount, currency, period, category_id, category_ids, start_date, end_date, created_at FROM budgets ORDER BY amount DESC, created_at ASC",
             null
         ).use { c ->
             buildList {
@@ -165,12 +170,13 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
                 else -> Triple("All Expenses", "#10B981", "Target")
             }
 
+            val budgetCurr = budget.currency?.takeIf { it.isNotBlank() } ?: targetCurr
             var spent = 0.0
             for (exp in expenses) {
                 if (exp.date >= budget.startDate && exp.date <= budget.endDate) {
                     val matches = targetIds.isEmpty() || (exp.categoryId != null && targetIds.contains(exp.categoryId))
                     if (matches) {
-                        spent += CurrencyManager.convertCurrency(exp.amount, exp.currency, targetCurr)
+                        spent += CurrencyManager.convertCurrency(exp.amount, exp.currency, budgetCurr)
                     }
                 }
             }
@@ -203,6 +209,7 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
         val cv = ContentValues().apply {
             put("name", input.name?.trim() ?: current.name)
             put("amount", input.amount ?: current.amount)
+            put("currency", input.currency?.takeIf { it.isNotBlank() } ?: current.currency)
             put("period", (input.period ?: current.period).dbValue)
             put("category_id", newCatId)
             put("category_ids", Json.encodeToString(newCatIds))

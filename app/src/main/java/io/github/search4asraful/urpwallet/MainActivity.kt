@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +46,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -376,6 +378,7 @@ fun MainAppShell(viewModel: MainViewModel) {
                     HorizontalDivider(thickness = 1.dp, color = colors.border)
                 }
             },
+            floatingActionButtonPosition = FabPosition.Center,
             floatingActionButton = {
                 if (activeTab == 0 || activeTab == 1) {
                     FloatingActionButton(
@@ -385,7 +388,7 @@ fun MainAppShell(viewModel: MainViewModel) {
                         },
                         containerColor = colors.primary,
                         contentColor = Color(0xFFF1F5F9),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = CircleShape
                     ) {
                         Icon(Icons.Default.Add, contentDescription = "Add Transaction")
                     }
@@ -405,6 +408,7 @@ fun MainAppShell(viewModel: MainViewModel) {
                         onNavigateToBills = { activeTab = 3 },
                         onNavigateToBudgets = { activeTab = 2 },
                         onPayBill = viewModel::payBillNow,
+                        onSettleOverdue = viewModel::settleBillOverdue,
                         onSeedDemo = viewModel::resetAndSeedDemoData
                     )
                     1 -> TransactionsScreen(
@@ -429,7 +433,8 @@ fun MainAppShell(viewModel: MainViewModel) {
                         onCreateBill = viewModel::createBill,
                         onUpdateBill = viewModel::updateBill,
                         onDeleteBill = viewModel::deleteBill,
-                        onPayBill = viewModel::payBillNow
+                        onPayBill = viewModel::payBillNow,
+                        onSettleOverdue = viewModel::settleBillOverdue
                     )
                     4 -> AccountsScreen(
                         state = state,
@@ -468,6 +473,7 @@ fun MainAppShell(viewModel: MainViewModel) {
                         onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
                         onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
                         onRestoreGDrive = viewModel::restoreGDriveBackup,
+                        onDeleteGDrive = viewModel::deleteGDriveBackup,
                         onDisconnectGDrive = viewModel::disconnectGDrive,
                         onCheckForUpdates = viewModel::checkForUpdates,
                         onDismissUpdateDialog = viewModel::dismissUpdateDialog,

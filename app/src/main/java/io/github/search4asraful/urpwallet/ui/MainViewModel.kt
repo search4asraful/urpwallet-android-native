@@ -206,7 +206,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val today = LocalDate.now(ZoneOffset.UTC)
             val currentMonthPrefix = YearMonth.from(today).toString()
             val cashFlow = MetricsCalculator.calculateCashFlow(allTransactions, currentMonthPrefix, baseCurr)
-            val safeToSpend = SafeToSpendCalculator.calculateSafeToSpend(budgets, today)
+            val safeToSpend = SafeToSpendCalculator.calculateSafeToSpend(budgets, today, baseCurr)
 
             val reportYm = _uiState.value.reportMonth
             val reportPrefix = reportYm.toString()
@@ -511,6 +511,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         container.billRepository.executeBillPayment(id)
     }
 
+    fun settleBillOverdue(id: String) = runDbOp("Overdue bills settled") {
+        container.billRepository.settleAllDueOccurrences(id)
+    }
+
     // Debt CRUD
     fun createDebt(input: CreateDebtInput) = runDbOp("Debt recorded") {
         container.debtRepository.createDebt(input)
@@ -662,6 +666,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     showToast("Restored from Google Drive")
                 }
                 .onFailure { err -> showToast(err.message ?: "Restore failed", isError = true) }
+            _uiState.update { it.copy(isSyncing = false) }
+        }
+    }
+
+    fun deleteGDriveBackup(fileId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isSyncing = true) }
+            container.gdriveSyncManager.deleteBackup(fileId)
+                .onSuccess {
+                    _uiState.update { cur ->
+                        cur.copy(gdriveBackups = cur.gdriveBackups.filterNot { it.id == fileId })
+                    }
+                    showToast("Backup deleted from Google Drive")
+                }
+                .onFailure { err -> showToast(err.message ?: "Delete failed", isError = true) }
             _uiState.update { it.copy(isSyncing = false) }
         }
     }

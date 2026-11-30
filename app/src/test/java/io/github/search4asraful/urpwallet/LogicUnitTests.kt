@@ -48,11 +48,11 @@ class LogicUnitTests {
         val oct25 = LocalDate.of(2026, 10, 25)
         val budgets = listOf(
             BudgetWithProgress(
-                budget = Budget("b1", "Food", 500.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                budget = Budget("b1", "Food", 500.0, null, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
                 spent = 220.0, remaining = 280.0, spentPercentage = 44.0, categoryName = "Food"
             ),
             BudgetWithProgress(
-                budget = Budget("b2", "Entertainment", 140.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                budget = Budget("b2", "Entertainment", 140.0, null, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
                 spent = 70.0, remaining = 70.0, spentPercentage = 50.0, categoryName = "Fun"
             )
         )
@@ -73,7 +73,7 @@ class LogicUnitTests {
         val oct25 = LocalDate.of(2026, 10, 25)
         val budgets = listOf(
             BudgetWithProgress(
-                budget = Budget("b1", "Shopping", 200.0, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
+                budget = Budget("b1", "Shopping", 200.0, null, BudgetPeriod.MONTHLY, null, emptyList(), "2026-10-01", "2026-10-31", ""),
                 spent = 250.0, remaining = -50.0, spentPercentage = 125.0
             )
         )
