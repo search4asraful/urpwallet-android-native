@@ -83,6 +83,13 @@ class GDriveSyncManager(
         )
     }
 
+    fun normalizeClientId(raw: String): String {
+        return raw.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .trimEnd('/')
+    }
+
     fun saveSettings(
         clientId: String? = null,
         clientSecret: String? = null,
@@ -90,7 +97,7 @@ class GDriveSyncManager(
         frequency: String? = null,
         retentionCount: Int? = null
     ) {
-        clientId?.let { settingsRepo.setSetting("gdrive_client_id", it.trim()) }
+        clientId?.let { settingsRepo.setSetting("gdrive_client_id", normalizeClientId(it)) }
         clientSecret?.let { settingsRepo.setSetting("gdrive_client_secret", it.trim()) }
         autoBackup?.let { settingsRepo.setSetting("gdrive_auto_backup", it.toString()) }
         frequency?.let { settingsRepo.setSetting("gdrive_backup_frequency", it) }

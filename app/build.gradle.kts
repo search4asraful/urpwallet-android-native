@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.search4asraful.urpwallet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.8"
+        versionCode = 3
+        versionName = "0.1.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appAuthRedirectScheme"] = "io.github.search4asraful.urpwallet"

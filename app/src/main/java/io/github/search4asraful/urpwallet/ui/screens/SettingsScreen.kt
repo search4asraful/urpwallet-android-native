@@ -32,10 +32,12 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CurrencyExchange
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Upload
@@ -48,6 +50,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -65,12 +68,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
@@ -101,6 +108,7 @@ fun SettingsScreen(
     onExportDb: (android.content.Context, android.net.Uri) -> Unit,
     onImportDb: (android.content.Context, android.net.Uri) -> Unit,
     onSaveGDrive: (String, String, Boolean, String, Int) -> Unit,
+    onCompleteGDriveOAuth: (String, String?, Long) -> Unit,
     onBackupNowGDrive: () -> Unit,
     onRefreshGDriveBackups: () -> Unit,
     onRestoreGDrive: (String) -> Unit,
@@ -111,6 +119,11 @@ fun SettingsScreen(
 ) {
     val colors = LocalUrpColors.current
     val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "0.1.8" }
+    }
 
     var showPinDialog by remember { mutableStateOf(false) }
     var showGDriveSheet by remember { mutableStateOf(false) }
@@ -436,7 +449,7 @@ fun SettingsScreen(
                         Column {
                             Text("App Updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             Text(
-                                state.updateResult?.message ?: "Current version v0.1.7 • GitHub Releases",
+                                state.updateResult?.message ?: "Current version v$appVersion • GitHub Releases",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textMuted
                             )
@@ -489,7 +502,7 @@ fun SettingsScreen(
         // Footer
         item {
             Text(
-                "UrpWallet v0.1.7 • Local-first & Private",
+                "UrpWallet v$appVersion • Local-first & Private",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textMuted,
                 textAlign = TextAlign.Center,
@@ -575,7 +588,11 @@ fun SettingsScreen(
         GDriveConfigSheet(
             state = state,
             onDismiss = { showGDriveSheet = false },
-            onSave = onSaveGDrive,
+            onAutoSaveSettings = onSaveGDrive,
+            onSaveCredentialsOnly = { cid, csec ->
+                onSaveGDrive(cid, csec, state.gdriveSettings.autoBackup, state.gdriveSettings.frequency, state.gdriveSettings.retentionCount)
+            },
+            onCompleteOAuth = onCompleteGDriveOAuth,
             onBackupNow = onBackupNowGDrive,
             onRefreshBackups = onRefreshGDriveBackups,
             onRestore = onRestoreGDrive,
@@ -614,19 +631,97 @@ private fun SettingsIconBadge(icon: ImageVector, tint: Color, bg: Color) {
 fun GDriveConfigSheet(
     state: WalletUiState,
     onDismiss: () -> Unit,
-    onSave: (String, String, Boolean, String, Int) -> Unit,
+    onAutoSaveSettings: (String, String, Boolean, String, Int) -> Unit,
+    onSaveCredentialsOnly: (String, String) -> Unit,
+    onCompleteOAuth: (String, String?, Long) -> Unit,
     onBackupNow: () -> Unit,
     onRefreshBackups: () -> Unit,
     onRestore: (String) -> Unit,
     onDisconnect: () -> Unit
 ) {
     val colors = LocalUrpColors.current
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val sha1Fingerprint = remember(context) { getAppSha1Fingerprint(context) }
     val g = state.gdriveSettings
     var clientId by remember { mutableStateOf(g.clientId) }
     var clientSecret by remember { mutableStateOf(g.clientSecret) }
     var autoBackup by remember { mutableStateOf(g.autoBackup) }
     var frequency by remember { mutableStateOf(g.frequency) }
     var retention by remember { mutableStateOf(g.retentionCount.toString()) }
+    var oauthInProgress by remember { mutableStateOf(false) }
+
+    val authService = remember(context) { net.openid.appauth.AuthorizationService(context) }
+    androidx.compose.runtime.DisposableEffect(authService) {
+        onDispose { authService.dispose() }
+    }
+
+    val oauthLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (data == null) {
+            oauthInProgress = false
+            android.widget.Toast.makeText(context, "Google sign-in cancelled", android.widget.Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val resp = net.openid.appauth.AuthorizationResponse.fromIntent(data)
+        val ex = net.openid.appauth.AuthorizationException.fromIntent(data)
+        if (resp != null) {
+            val tokenReq = resp.createTokenExchangeRequest()
+            val secret = clientSecret.trim()
+            val callback = net.openid.appauth.AuthorizationService.TokenResponseCallback { tokenResp, tokenEx ->
+                oauthInProgress = false
+                if (tokenResp?.accessToken != null) {
+                    val expiresAtSec = (tokenResp.accessTokenExpirationTime ?: (System.currentTimeMillis() + 3600_000L)) / 1000L
+                    onCompleteOAuth(tokenResp.accessToken!!, tokenResp.refreshToken, expiresAtSec)
+                } else {
+                    val msg = tokenEx?.errorDescription ?: tokenEx?.error ?: "Token exchange failed"
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
+            if (secret.isNotBlank()) {
+                authService.performTokenRequest(tokenReq, net.openid.appauth.ClientSecretPost(secret), callback)
+            } else {
+                authService.performTokenRequest(tokenReq, callback)
+            }
+        } else {
+            oauthInProgress = false
+            val msg = ex?.errorDescription ?: ex?.error ?: "Google sign-in failed"
+            android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun launchOAuth() {
+        val cleanId = clientId.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .trimEnd('/')
+        if (cleanId.isBlank()) {
+            android.widget.Toast.makeText(context, "Please enter your OAuth Client ID", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        clientId = cleanId
+        onSaveCredentialsOnly(cleanId, clientSecret.trim())
+        oauthInProgress = true
+        val serviceConfig = net.openid.appauth.AuthorizationServiceConfiguration(
+            android.net.Uri.parse("https://accounts.google.com/o/oauth2/v2/auth"),
+            android.net.Uri.parse("https://oauth2.googleapis.com/token")
+        )
+        val redirectUri = android.net.Uri.parse("${context.packageName}:/oauth2redirect")
+        val authReq = net.openid.appauth.AuthorizationRequest.Builder(
+            serviceConfig,
+            cleanId,
+            net.openid.appauth.ResponseTypeValues.CODE,
+            redirectUri
+        )
+            .setScopes("https://www.googleapis.com/auth/drive.file", "email")
+            .setPrompt("consent")
+            .setAdditionalParameters(mapOf("access_type" to "offline"))
+            .build()
+        val intent = authService.getAuthorizationRequestIntent(authReq)
+        oauthLauncher.launch(intent)
+    }
 
     UrpFullScreenModal(onDismiss = onDismiss) {
         UrpModalHeader(
@@ -642,45 +737,342 @@ fun GDriveConfigSheet(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            OutlinedTextField(value = clientId, onValueChange = { clientId = it }, label = { Text("OAuth Client ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = clientSecret, onValueChange = { clientSecret = it }, label = { Text("OAuth Client Secret (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Auto Backup (WorkManager)")
-                Switch(checked = autoBackup, onCheckedChange = { autoBackup = it })
-            }
-            DropdownSelector(
-                label = "Frequency",
-                selectedText = frequency,
-                options = listOf("hourly" to "Hourly", "daily" to "Daily", "weekly" to "Weekly"),
-                onSelect = { frequency = it }
-            )
-            OutlinedTextField(
-                value = retention,
-                onValueChange = { retention = it },
-                label = { Text("Retention Count") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (g.accessToken.isNotBlank()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onBackupNow, enabled = !state.isSyncing, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("Backup Now") }
-                    OutlinedButton(onClick = onRefreshBackups, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)) { Text("List Backups") }
-                }
-                state.gdriveBackups.forEach { file ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(file.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { onRestore(file.id) }) { Text("Restore") }
+            val isSetupComplete = g.accessToken.isNotBlank()
+
+            if (!isSetupComplete) {
+                OutlinedTextField(value = clientId, onValueChange = { clientId = it }, label = { Text("OAuth Client ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = clientSecret, onValueChange = { clientSecret = it }, label = { Text("OAuth Client Secret (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+
+                // Setup Guide
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Google Drive Setup Guide",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        val guideSteps = listOf(
+                            "Open Google Cloud Console and create or select a project.",
+                            "Enable the Google Drive API for that project.",
+                            "Configure OAuth Consent Screen (Audience) and add your Google email as a Test User (required for personal Client IDs in Testing mode).",
+                            "Create an OAuth 2.0 Client ID (Android) using the Package Name and SHA-1 below, and enable \"Custom URI scheme\" under its Advanced settings.",
+                            "Paste your OAuth Client ID above and tap Save & Connect Google.",
+                            "If Google warns \"Google hasn't verified this app\", tap Advanced → Go to urpwallet (unsafe) — this is normal for your own Client ID.",
+                            "On the permissions screen, make sure to check the box allowing Google Drive file access so backups and restores work."
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            guideSteps.forEachIndexed { index, step ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.primary.copy(alpha = 0.14f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = step,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        lineHeight = 19.sp,
+                                        color = colors.textSecondary,
+                                        modifier = Modifier.weight(1f).padding(top = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = colors.border)
+                        CopyableOAuthInfoRow(
+                            label = "Package Name",
+                            value = context.packageName,
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(context.packageName))
+                                android.widget.Toast.makeText(context, "Package name copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                        CopyableOAuthInfoRow(
+                            label = "SHA-1 Fingerprint",
+                            value = sha1Fingerprint,
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(sha1Fingerprint))
+                                android.widget.Toast.makeText(context, "SHA-1 fingerprint copied", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        )
                     }
                 }
-                TextButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Disconnect") }
+            } else {
+                // Connected Account Card
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.primarySubtle.copy(alpha = 0.35f)),
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Google Drive Connected",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary
+                            )
+                            StatusPill("Active", colors.primary, colors.primarySubtle)
+                        }
+                        Text(
+                            text = g.userEmail.ifBlank { "Google OAuth" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.textSecondary
+                        )
+                        if (g.lastBackupTime.isNotBlank()) {
+                            Text(
+                                text = "Last backup: ${formatIsoTimestamp(g.lastBackupTime)} (${g.lastBackupStatus.ifBlank { "success" }})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Auto Backup Card
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Auto Backup",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Scheduled Backup", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+                                Text("Runs automatically in the background", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                            }
+                            Switch(
+                                checked = autoBackup,
+                                onCheckedChange = { newVal ->
+                                    autoBackup = newVal
+                                    onAutoSaveSettings(clientId, clientSecret, newVal, frequency, retention.toIntOrNull() ?: 10)
+                                }
+                            )
+                        }
+                        DropdownSelector(
+                            label = "Frequency",
+                            selectedText = frequency.replaceFirstChar { it.uppercase() },
+                            options = listOf("hourly" to "Hourly", "daily" to "Daily", "weekly" to "Weekly"),
+                            onSelect = { newFreq ->
+                                frequency = newFreq
+                                onAutoSaveSettings(clientId, clientSecret, autoBackup, newFreq, retention.toIntOrNull() ?: 10)
+                            }
+                        )
+                        OutlinedTextField(
+                            value = retention,
+                            onValueChange = { newRet ->
+                                retention = newRet
+                                val parsed = newRet.toIntOrNull()
+                                if (parsed != null && parsed > 0) {
+                                    onAutoSaveSettings(clientId, clientSecret, autoBackup, frequency, parsed)
+                                }
+                            },
+                            label = { Text("Retention Count (max backups kept)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // Manual Backup & Restore Card
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Manual Backup & Restore",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = onBackupNow,
+                                enabled = !state.isSyncing,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (state.isSyncing) "Syncing..." else "Backup Now", fontWeight = FontWeight.SemiBold)
+                            }
+                            OutlinedButton(
+                                onClick = onRefreshBackups,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("List Backups", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (state.gdriveBackups.isNotEmpty()) {
+                            HorizontalDivider(color = colors.border)
+                            state.gdriveBackups.forEach { file ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.surface)
+                                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = formatBackupTimestamp(file),
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    IconButton(onClick = { onRestore(file.id) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Default.Restore, contentDescription = "Restore", tint = colors.primary, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Disconnect Google Drive", fontWeight = FontWeight.SemiBold)
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
-        UrpModalActionBar(
-            saveLabel = "Save Settings",
-            onSave = { onSave(clientId, clientSecret, autoBackup, frequency, retention.toIntOrNull() ?: 10) }
-        )
+        if (g.accessToken.isBlank()) {
+            UrpModalActionBar(
+                saveLabel = if (oauthInProgress) "Connecting..." else "Save & Connect Google",
+                saveEnabled = !oauthInProgress,
+                onSave = { launchOAuth() }
+            )
+        }
     }
+}
+
+@Composable
+private fun CopyableOAuthInfoRow(
+    label: String,
+    value: String,
+    onCopy: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textMuted)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+        }
+        IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.ContentCopy, contentDescription = "Copy $label", tint = colors.primary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+private fun getAppSha1Fingerprint(context: android.content.Context): String {
+    return runCatching {
+        val pm = context.packageManager
+        val pkgName = context.packageName
+        @Suppress("DEPRECATION")
+        val signatures = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(pkgName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            info.signingInfo?.apkContentsSigners ?: info.signingInfo?.signingCertificateHistory
+        } else {
+            pm.getPackageInfo(pkgName, android.content.pm.PackageManager.GET_SIGNATURES).signatures
+        }
+        val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return "Unavailable"
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    }.getOrDefault("Unavailable")
+}
+
+private fun formatIsoTimestamp(raw: String): String {
+    val instant = runCatching { java.time.Instant.parse(raw) }.getOrNull() ?: return raw
+    val localDt = java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault())
+    val formatter = java.time.format.DateTimeFormatter.ofPattern("MMM dd, yyyy • h:mm a", java.util.Locale.getDefault())
+    return localDt.format(formatter)
+}
+
+private fun formatBackupTimestamp(file: io.github.search4asraful.urpwallet.sync.BackupFileInfo): String {
+    val rawIso = (file.modifiedTime ?: file.createdTime)?.takeIf { it.isNotBlank() }
+    if (rawIso != null) {
+        val formatted = formatIsoTimestamp(rawIso)
+        if (formatted != rawIso) return formatted
+    }
+    val stem = file.name.removePrefix("urpwallet_backup_").removeSuffix(".json")
+    val tIdx = stem.indexOf('T')
+    if (tIdx > 0) {
+        val candidate = "${stem.substring(0, tIdx)}T${stem.substring(tIdx + 1).replace('-', ':')}"
+        val formatted = formatIsoTimestamp(candidate)
+        if (formatted != candidate) return formatted
+    }
+    return file.name
 }

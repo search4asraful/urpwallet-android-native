@@ -551,11 +551,10 @@ fun UrpModalHeader(
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .background(colors.surfaceSubtle)
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(20.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -619,85 +618,141 @@ fun UrpAmountDialer(
         onAmountChange(evaluated)
     }
 
-    val rows = listOf(
-        listOf("1" to "1", "2" to "2", "3" to "3", "/" to "÷"),
-        listOf("4" to "4", "5" to "5", "6" to "6", "*" to "×"),
-        listOf("7" to "7", "8" to "8", "9" to "9", "-" to "-")
-    )
+    fun applyPercent() {
+        val lastOpIdx = amountText.indexOfLast { it in operators }
+        val seg = if (lastOpIdx >= 0) amountText.substring(lastOpIdx + 1) else amountText
+        val num = seg.toDoubleOrNull() ?: return
+        val pctValue = if (lastOpIdx > 0 && (amountText[lastOpIdx] == '+' || amountText[lastOpIdx] == '-')) {
+            val baseVal = evaluateAmountExpression(amountText.substring(0, lastOpIdx), allowNegative = allowNegative)
+                ?.toDoubleOrNull()
+            if (baseVal != null) baseVal * (num / 100.0) else num / 100.0
+        } else {
+            num / 100.0
+        }
+        val rounded = kotlin.math.round(pctValue * 100.0) / 100.0
+        val formatted = if (rounded % 1.0 == 0.0) {
+            rounded.toLong().toString()
+        } else {
+            String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+        }
+        val prefix = if (lastOpIdx >= 0) amountText.substring(0, lastOpIdx + 1) else ""
+        onAmountChange(prefix + formatted)
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        rows.forEach { rowItems ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                rowItems.forEach { (token, label) ->
-                    val isOp = token.length == 1 && token[0] in operators
-                    AmountDialerKey(
-                        label = label,
-                        onClick = {
-                            if (isOp) appendOperator(token[0]) else appendChar(token)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+        // Top row: all operators
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            AmountDialerKey(
-                label = ".",
-                onClick = { appendChar(".") },
-                modifier = Modifier.weight(1f)
-            )
-            AmountDialerKey(
-                label = "0",
-                onClick = { appendChar("0") },
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.surfaceSubtle)
-                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                    .clickable {
-                        if (amountText.isNotEmpty()) onAmountChange(amountText.dropLast(1))
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = "Backspace",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(18.dp)
+            listOf('/' to "÷", '*' to "×", '-' to "-", '+' to "+").forEach { (op, label) ->
+                AmountDialerKey(
+                    label = label,
+                    onClick = { appendOperator(op) },
+                    modifier = Modifier.weight(1f)
                 )
             }
-            AmountDialerKey(
-                label = "+",
-                onClick = { appendOperator('+') },
-                modifier = Modifier.weight(1f)
-            )
         }
+        // Row 2: 1 2 3 C
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            listOf("1", "2", "3").forEach { digit ->
+                AmountDialerKey(
+                    label = digit,
+                    onClick = { appendChar(digit) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
             AmountDialerKey(
                 label = "C",
                 onClick = { onAmountChange("") },
                 modifier = Modifier.weight(1f)
             )
+        }
+        // Row 3: 4 5 6 %
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("4", "5", "6").forEach { digit ->
+                AmountDialerKey(
+                    label = digit,
+                    onClick = { appendChar(digit) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            AmountDialerKey(
+                label = "%",
+                onClick = { applyPercent() },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        // Rows 4 & 5: (7 8 9 / . 0 ⌫) + (= spanning 2 rows)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(3f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("7", "8", "9").forEach { digit ->
+                        AmountDialerKey(
+                            label = digit,
+                            onClick = { appendChar(digit) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AmountDialerKey(
+                        label = ".",
+                        onClick = { appendChar(".") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AmountDialerKey(
+                        label = "0",
+                        onClick = { appendChar("0") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .clickable {
+                                if (amountText.isNotEmpty()) onAmountChange(amountText.dropLast(1))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Backspace,
+                            contentDescription = "Backspace",
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
             AmountDialerKey(
                 label = "=",
                 onClick = { evaluateAndSet() },
-                modifier = Modifier.weight(3f)
+                height = 94.dp,
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -765,12 +820,13 @@ fun evaluateAmountExpression(expr: String, allowNegative: Boolean = false): Stri
 private fun AmountDialerKey(
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 44.dp
 ) {
     val colors = LocalUrpColors.current
     Box(
         modifier = modifier
-            .height(44.dp)
+            .height(height)
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surfaceSubtle)
             .border(1.dp, colors.border, RoundedCornerShape(12.dp))
@@ -837,39 +893,91 @@ fun UrpAmountInputCard(
 
     if (!inlineDialer && showDialerModal) {
         var draft by remember(value) { mutableStateOf(value) }
-        UrpFullScreenModal(onDismiss = { showDialerModal = false }) {
-            UrpModalHeader(
-                title = label,
-                subtitle = "Enter amount using keypad",
-                icon = Icons.Default.AttachMoney,
-                iconTint = tint,
-                iconBg = tint.copy(alpha = 0.14f),
-                onDismiss = { showDialerModal = false }
-            )
-            Spacer(Modifier.height(16.dp))
-            UrpAmountInputCard(
-                label = label,
-                value = draft,
-                onValueChange = { draft = it },
-                currencySymbol = currencySymbol,
-                accentColor = tint,
-                inlineDialer = true
-            )
-            Spacer(Modifier.weight(1f))
-            UrpAmountDialer(
-                amountText = draft,
-                allowNegative = allowNegative,
-                onAmountChange = { draft = it }
-            )
-            Spacer(Modifier.height(14.dp))
-            UrpModalActionBar(
-                saveLabel = "Done",
-                onSave = {
-                    val finalValue = evaluateAmountExpression(draft, allowNegative = allowNegative) ?: draft
-                    onValueChange(finalValue)
-                    showDialerModal = false
+        Dialog(onDismissRequest = { showDialerModal = false }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.surface,
+                tonalElevation = 0.dp,
+                border = BorderStroke(1.dp, colors.border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        IconButton(
+                            onClick = { showDialerModal = false },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = colors.textMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.surfaceSubtle)
+                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (currencySymbol.isNotBlank()) {
+                                Text(currencySymbol, style = UrpTextStyles.amountLarge, color = tint)
+                            }
+                            Text(
+                                text = draft.ifEmpty { "0.00" },
+                                style = UrpTextStyles.amountHero,
+                                color = if (draft.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    UrpAmountDialer(
+                        amountText = draft,
+                        allowNegative = allowNegative,
+                        onAmountChange = { draft = it }
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            val finalValue = evaluateAmountExpression(draft, allowNegative = allowNegative) ?: draft
+                            onValueChange(finalValue)
+                            showDialerModal = false
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Text("Done", fontWeight = FontWeight.Bold)
+                    }
                 }
-            )
+            }
         }
     }
 }

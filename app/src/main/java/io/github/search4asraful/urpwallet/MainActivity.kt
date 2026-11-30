@@ -464,6 +464,7 @@ fun MainAppShell(viewModel: MainViewModel) {
                         onExportDb = viewModel::exportDbToUri,
                         onImportDb = viewModel::importDbFromUri,
                         onSaveGDrive = viewModel::saveGDriveConfig,
+                        onCompleteGDriveOAuth = viewModel::completeGDriveOAuth,
                         onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
                         onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
                         onRestoreGDrive = viewModel::restoreGDriveBackup,

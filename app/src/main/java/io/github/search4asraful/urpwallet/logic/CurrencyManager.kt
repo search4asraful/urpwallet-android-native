@@ -7,6 +7,10 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.round
@@ -14,7 +18,8 @@ import kotlin.math.round
 @Serializable
 data class StoredExchangeRates(
     @SerialName("time_last_update_unix") val timeLastUpdateUnix: Long,
-    val rates: Map<String, Double>
+    val rates: Map<String, Double>,
+    @SerialName("last_fetch_date") val lastFetchDate: String? = null
 )
 
 data class CurrencyInfo(
@@ -159,8 +164,9 @@ object CurrencyManager {
                 if (r > 0.0) 1.0 / r else 1.0
             }
         val initial = StoredExchangeRates(
-            timeLastUpdateUnix = System.currentTimeMillis() / 1000L,
-            rates = defaultMap
+            timeLastUpdateUnix = 0L,
+            rates = defaultMap,
+            lastFetchDate = null
         )
         dynamicRates = initial
         runCatching {
@@ -169,10 +175,33 @@ object CurrencyManager {
         }
     }
 
-    fun needsRatesUpdate(): Boolean {
+    fun needsRatesUpdate(now: LocalDateTime = LocalDateTime.now()): Boolean {
         val stored = dynamicRates ?: return true
-        val now = System.currentTimeMillis() / 1000L
-        return (now - stored.timeLastUpdateUnix) >= 86400L
+        val lastDateStr = stored.lastFetchDate ?: return true
+        val lastDate = runCatching { LocalDate.parse(lastDateStr) }.getOrNull() ?: return true
+        val today = now.toLocalDate()
+        if (!lastDate.isBefore(today)) return false
+        return now.toLocalTime() >= LocalTime.of(3, 0) || lastDate.isBefore(today.minusDays(1))
+    }
+
+    fun computeNextUpdateDelayMillis(now: LocalDateTime = LocalDateTime.now()): Long {
+        if (needsRatesUpdate(now)) return 0L
+        val targetDate = if (now.toLocalTime() < LocalTime.of(3, 0)) {
+            now.toLocalDate()
+        } else {
+            now.toLocalDate().plusDays(1)
+        }
+        val targetTime = targetDate.atTime(3, 0)
+        return Duration.between(now, targetTime).toMillis().coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun fetchAndUpdateExchangeRatesIfNeeded(
+        cacheFile: File,
+        now: LocalDateTime = LocalDateTime.now()
+    ): Result<Boolean> {
+        if (!needsRatesUpdate(now)) return Result.success(false)
+        return fetchAndUpdateExchangeRates(cacheFile).map { true }
     }
 
     @Serializable
@@ -251,10 +280,11 @@ object CurrencyManager {
     }
 
     private fun applyAndPersist(stored: StoredExchangeRates, cacheFile: File) {
-        dynamicRates = stored
+        val updated = stored.copy(lastFetchDate = LocalDate.now().toString())
+        dynamicRates = updated
         runCatching {
             cacheFile.parentFile?.mkdirs()
-            cacheFile.writeText(json.encodeToString(stored))
+            cacheFile.writeText(json.encodeToString(updated))
         }
     }
 }

@@ -150,4 +150,36 @@ class LogicUnitTests {
         assertEquals("2:30 PM", DateFormatUtils.formatTime12h("14:30"))
         assertEquals("", DateFormatUtils.formatTime12h(""))
     }
+
+    @Test
+    fun testExchangeRateScheduleAndOncePerDay() {
+        val tempDir = java.nio.file.Files.createTempDirectory("urp_rates_test").toFile()
+        try {
+            val freshFile = java.io.File(tempDir, "fresh_rates.json")
+            CurrencyManager.loadCachedRates(freshFile)
+            assertTrue(CurrencyManager.needsRatesUpdate(java.time.LocalDateTime.of(2026, 11, 30, 1, 0)))
+            assertEquals(0L, CurrencyManager.computeNextUpdateDelayMillis(java.time.LocalDateTime.of(2026, 11, 30, 1, 0)))
+
+            val fetchedFile = java.io.File(tempDir, "fetched_rates.json")
+            fetchedFile.writeText("""{"time_last_update_unix":1796000000,"rates":{"USD":1.0,"BDT":120.0},"last_fetch_date":"2026-11-30"}""")
+            CurrencyManager.loadCachedRates(fetchedFile)
+
+            // Same day: never fetch twice
+            assertFalse(CurrencyManager.needsRatesUpdate(java.time.LocalDateTime.of(2026, 11, 30, 3, 5)))
+            assertFalse(CurrencyManager.needsRatesUpdate(java.time.LocalDateTime.of(2026, 11, 30, 23, 59)))
+
+            // Next day before 03:00: wait until 03:00
+            val before3Am = java.time.LocalDateTime.of(2026, 12, 1, 1, 30)
+            assertFalse(CurrencyManager.needsRatesUpdate(before3Am))
+            assertEquals(90L * 60L * 1000L, CurrencyManager.computeNextUpdateDelayMillis(before3Am))
+
+            // Next day at/after 03:00: fetch immediately
+            assertTrue(CurrencyManager.needsRatesUpdate(java.time.LocalDateTime.of(2026, 12, 1, 3, 0)))
+
+            // Missed a day (last fetch 2026-11-28, now 2026-11-30 01:00): fetch once immediately
+            assertTrue(CurrencyManager.needsRatesUpdate(java.time.LocalDateTime.of(2026, 12, 2, 1, 0)))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

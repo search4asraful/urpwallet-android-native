@@ -140,7 +140,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshExchangeRatesIfNeeded() {
         if (CurrencyManager.needsRatesUpdate()) {
             viewModelScope.launch(Dispatchers.IO) {
-                if (CurrencyManager.fetchAndUpdateExchangeRates(container.exchangeRatesFile).isSuccess) {
+                val res = CurrencyManager.fetchAndUpdateExchangeRatesIfNeeded(container.exchangeRatesFile)
+                if (res.getOrDefault(false)) {
+                    io.github.search4asraful.urpwallet.sync.ExchangeRateWorker.scheduleNext(
+                        getApplication(),
+                        replace = true
+                    )
                     withContext(Dispatchers.Main) { refreshAll() }
                 }
             }
@@ -604,6 +609,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun completeGDriveOAuth(accessToken: String, refreshToken: String?, expiresAtEpochSec: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val email = runCatching {
+                val req = okhttp3.Request.Builder()
+                    .url("https://www.googleapis.com/oauth2/v2/userinfo")
+                    .addHeader("Authorization", "Bearer $accessToken")
+                    .build()
+                okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    val body = resp.body?.string().orEmpty()
+                    org.json.JSONObject(body).optString("email").takeIf { it.isNotBlank() }
+                }
+            }.getOrNull()
+            container.gdriveSyncManager.saveTokens(accessToken, refreshToken, expiresAtEpochSec, email)
+            container.gdriveSyncManager.scheduleAutoBackup(getApplication())
+            refreshAll()
+            showToast("Connected to Google Drive${email?.let { " ($it)" } ?: ""}")
+        }
+    }
+
     fun triggerGDriveBackupNow() {
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isSyncing = true) }
@@ -655,8 +680,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isCheckingUpdate = true) }
             val ctx = getApplication<Application>()
             val currentVersion = runCatching {
-                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.7"
-            }.getOrDefault("0.1.7")
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "0.1.8"
+            }.getOrDefault("0.1.8")
             UpdateChecker.checkLatestRelease(currentVersion)
                 .onSuccess { res ->
                     _uiState.update { it.copy(isCheckingUpdate = false, updateResult = res) }
