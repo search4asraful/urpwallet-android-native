@@ -30,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.ContentCopy
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,6 +61,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,12 +84,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpPinDialer
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.colorsForMode
@@ -130,6 +138,8 @@ fun SettingsScreen(
     var showPinDialog by remember { mutableStateOf(false) }
     var showGDriveSheet by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
+    var showDateFormatSheet by remember { mutableStateOf(false) }
 
     val exportJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let { onExportJson(context, it) }
@@ -148,15 +158,17 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 1. APPEARANCE
         item {
             SettingsGroupTitle("Appearance")
             Spacer(Modifier.height(8.dp))
-            UrpCard {
+            UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SettingsIconBadge(Icons.Default.Palette, colors.primary, colors.primarySubtle)
                     Column {
@@ -178,12 +190,12 @@ fun SettingsScreen(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(preview.background)
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(preview.canvas)
                                         .border(
                                             width = if (selected) 2.dp else 1.dp,
-                                            color = if (selected) colors.primary else colors.border,
-                                            shape = RoundedCornerShape(14.dp)
+                                            color = if (selected) colors.invertedSurface else colors.cardBorder,
+                                            shape = RoundedCornerShape(18.dp)
                                         )
                                         .clickable { onSetTheme(id) }
                                         .padding(12.dp),
@@ -203,21 +215,20 @@ fun SettingsScreen(
                                                 modifier = Modifier
                                                     .size(18.dp)
                                                     .clip(CircleShape)
-                                                    .background(colors.primary),
+                                                    .background(colors.invertedSurface),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFFF1F5F9), modifier = Modifier.size(12.dp))
+                                                Icon(Icons.Default.Check, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(12.dp))
                                             }
                                         }
                                     }
-                                    // Mini UI surface preview bar
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(18.dp)
                                             .clip(RoundedCornerShape(6.dp))
-                                            .background(preview.surface)
-                                            .border(1.dp, preview.border, RoundedCornerShape(6.dp))
+                                            .background(preview.cardSurface)
+                                            .border(1.dp, preview.cardBorder, RoundedCornerShape(6.dp))
                                             .padding(horizontal = 6.dp),
                                         contentAlignment = Alignment.CenterStart
                                     ) {
@@ -243,42 +254,78 @@ fun SettingsScreen(
             }
         }
 
-        // 2. GENERAL
+        // 2. PREFERENCES
         item {
-            SettingsGroupTitle("General")
+            SettingsGroupTitle("Preferences")
             Spacer(Modifier.height(8.dp))
-            UrpCard {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsIconBadge(Icons.Default.CurrencyExchange, colors.info, colors.infoSubtle)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Base Currency", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        Text("Used for net worth, budgets & reports", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(0.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCurrencySheet = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsIconBadge(Icons.Default.CurrencyExchange, colors.info, colors.infoSubtle)
+                        Column {
+                            Text("Base Currency", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Used for net worth, budgets & reports", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(state.baseCurrency, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                DropdownSelector(
-                    label = "Currency",
-                    selectedText = CurrencyManager.SUPPORTED_CURRENCIES.firstOrNull { it.code == state.baseCurrency }?.label ?: state.baseCurrency,
-                    options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
-                    onSelect = onSetCurrency
-                )
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = colors.cardBorder)
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsIconBadge(Icons.Default.CalendarToday, colors.purple, colors.surfaceSubtle)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Date Format", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        Text("Display format across ledger and bills", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDateFormatSheet = true }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsIconBadge(Icons.Default.CalendarToday, colors.purple, colors.purple.copy(alpha = 0.14f))
+                        Column {
+                            Text("Date Format", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Display format across ledger & bills", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(state.dateFormat, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        }
+                        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                DropdownSelector(
-                    label = "Format",
-                    selectedText = state.dateFormat,
-                    options = listOf("YYYY-MM-DD" to "YYYY-MM-DD", "DD/MM/YYYY" to "DD/MM/YYYY", "MM/DD/YYYY" to "MM/DD/YYYY"),
-                    onSelect = onSetDateFormat
-                )
             }
         }
 
@@ -286,24 +333,35 @@ fun SettingsScreen(
         item {
             SettingsGroupTitle("Security")
             Spacer(Modifier.height(8.dp))
-            UrpCard {
+            UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsIconBadge(Icons.Default.Lock, colors.primary, colors.primarySubtle)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Master PIN Lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Master PIN Lock", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             StatusPill(
                                 text = if (state.pinEnabled) "Active (Argon2id)" else "Disabled",
                                 textColor = if (state.pinEnabled) colors.primary else colors.textMuted,
-                                backgroundColor = if (state.pinEnabled) colors.primarySubtle else colors.surfaceSubtle
+                                backgroundColor = if (state.pinEnabled) colors.primarySubtle else colors.cardSurfaceSubtle
                             )
                         }
                     }
-                    FilledTonalButton(onClick = { showPinDialog = true }, shape = RoundedCornerShape(12.dp)) {
-                        Text(if (state.pinEnabled) "Disable" else "Enable", fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (state.pinEnabled) colors.dangerSubtle else colors.invertedSurface)
+                            .clickable { showPinDialog = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            if (state.pinEnabled) "Disable" else "Enable",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (state.pinEnabled) colors.danger else colors.onInvertedSurface
+                        )
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.cardBorder)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -318,7 +376,7 @@ fun SettingsScreen(
                         onCheckedChange = onSetScreenSecurity
                     )
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.cardBorder)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -326,7 +384,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text("Auto-Lock on Background", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                        Text("Locks UrpWallet immediately when you leave the app (requires PIN)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        Text("Locks UrpWallet when you leave the app (requires PIN)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                     }
                     Switch(
                         checked = state.autoLockOnBackground,
@@ -336,9 +394,9 @@ fun SettingsScreen(
                 }
                 if (state.pinEnabled && state.autoLockOnBackground) {
                     Spacer(Modifier.height(12.dp))
-                    UrpSegmentedSelector(
+                    UrpSegmentedPill(
                         options = listOf(
-                            "instant" to "Instantly",
+                            "instant" to "Instant",
                             "1m" to "1m",
                             "3m" to "3m",
                             "5m" to "5m"
@@ -354,93 +412,91 @@ fun SettingsScreen(
         item {
             SettingsGroupTitle("Cloud & Data")
             Spacer(Modifier.height(8.dp))
-            UrpCard {
+            UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsIconBadge(Icons.Default.CloudUpload, colors.info, colors.infoSubtle)
                         Column {
-                            Text("Google Drive Sync", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Google Drive Sync", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             Text(
                                 if (state.gdriveSettings.accessToken.isNotBlank()) "Connected (${state.gdriveSettings.userEmail.ifBlank { "OAuth" }})" else "Automated encrypted-ledger backups",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textMuted
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    FilledTonalButton(onClick = { showGDriveSheet = true }, shape = RoundedCornerShape(12.dp)) {
-                        Text("Setup")
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.invertedSurface)
+                            .clickable { showGDriveSheet = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            if (state.gdriveSettings.accessToken.isNotBlank()) "Manage" else "Setup",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onInvertedSurface
+                        )
                     }
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.border)
+                HorizontalDivider(modifier = Modifier.padding(vertical = 14.dp), color = colors.cardBorder)
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsIconBadge(Icons.Default.Storage, colors.purple, colors.surfaceSubtle)
+                    SettingsIconBadge(Icons.Default.Storage, colors.purple, colors.purple.copy(alpha = 0.14f))
                     Column {
-                        Text("Local Backups & Portability", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                        Text("Compatible with urpwallet Desktop", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        Text("Local Backups & Portability", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Text("Compatible with urpwallet Desktop", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    SettingsPillButton(
+                        icon = Icons.Default.Upload,
+                        label = "Export JSON",
                         onClick = { exportJsonLauncher.launch("urpwallet_backup.json") },
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Export JSON")
-                    }
-                    OutlinedButton(
+                    )
+                    SettingsPillButton(
+                        icon = Icons.Default.Download,
+                        label = "Import JSON",
                         onClick = { importJsonLauncher.launch(arrayOf("application/json", "*/*")) },
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import JSON")
-                    }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                    SettingsPillButton(
+                        icon = Icons.Default.Upload,
+                        label = "Export .db",
                         onClick = { exportDbLauncher.launch("wallet.db") },
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Export .db")
-                    }
-                    OutlinedButton(
+                    )
+                    SettingsPillButton(
+                        icon = Icons.Default.Download,
+                        label = "Import .db",
                         onClick = { importDbLauncher.launch(arrayOf("*/*")) },
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Import .db")
-                    }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(
+                SettingsPillButton(
+                    icon = Icons.Default.TableChart,
+                    label = "Export Transactions CSV",
                     onClick = { exportCsvLauncher.launch("urpwallet_transactions.csv") },
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Export Transactions CSV")
-                }
+                )
             }
         }
 
-        // 5. UPDATES
+        // 5. ABOUT & UPDATES
         item {
-            SettingsGroupTitle("Updates")
+            SettingsGroupTitle("About")
             Spacer(Modifier.height(8.dp))
-            UrpCard {
+            UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(16.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -449,20 +505,28 @@ fun SettingsScreen(
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsIconBadge(Icons.Default.SystemUpdate, colors.primary, colors.primarySubtle)
                         Column {
-                            Text("App Updates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("App Updates", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             Text(
-                                state.updateResult?.message ?: "Current version v$appVersion • GitHub Releases",
-                                style = MaterialTheme.typography.bodySmall,
+                                state.updateResult?.message ?: "Version v$appVersion • GitHub Releases",
+                                style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted
                             )
                         }
                     }
-                    FilledTonalButton(
-                        onClick = onCheckForUpdates,
-                        enabled = !state.isCheckingUpdate,
-                        shape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .clickable(enabled = !state.isCheckingUpdate) { onCheckForUpdates() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text(if (state.isCheckingUpdate) "Checking..." else "Check", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (state.isCheckingUpdate) "Checking..." else "Check",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
                     }
                 }
             }
@@ -472,30 +536,33 @@ fun SettingsScreen(
         item {
             SettingsGroupTitle("Danger Zone")
             Spacer(Modifier.height(8.dp))
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = colors.dangerSubtle.copy(alpha = 0.35f)),
-                border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                containerColor = colors.dangerSubtle.copy(alpha = if (colors.isDark) 0.3f else 0.6f),
+                borderColor = colors.danger.copy(alpha = 0.35f),
+                contentPadding = PaddingValues(16.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         SettingsIconBadge(Icons.Default.RestartAlt, colors.danger, colors.dangerSubtle)
                         Column {
-                            Text("Reset & Demo Data", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                            Text("Wipes current ledger and loads sample data", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                            Text("Reset & Demo Data", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Wipes current ledger and loads sample data", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                         }
                     }
-                    Button(
-                        onClick = { showResetConfirm = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.danger),
-                        shape = RoundedCornerShape(12.dp)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.dangerSubtle)
+                            .border(1.dp, colors.danger.copy(alpha = 0.4f), CircleShape)
+                            .clickable { showResetConfirm = true }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
-                        Text("Reset", fontWeight = FontWeight.SemiBold)
+                        Text("Reset", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.danger)
                     }
                 }
             }
@@ -513,11 +580,36 @@ fun SettingsScreen(
         }
     }
 
+    if (showCurrencySheet) {
+        UrpPickerSheet(
+            title = "Base Currency",
+            options = CurrencyManager.SUPPORTED_CURRENCIES.map { PickerOption(it.code, it.code, it.label) },
+            selectedValue = state.baseCurrency,
+            onSelect = onSetCurrency,
+            onDismiss = { showCurrencySheet = false }
+        )
+    }
+
+    if (showDateFormatSheet) {
+        UrpPickerSheet(
+            title = "Date Format",
+            options = listOf(
+                PickerOption("YYYY-MM-DD", "YYYY-MM-DD", "e.g. 2026-11-30"),
+                PickerOption("DD/MM/YYYY", "DD/MM/YYYY", "e.g. 30/11/2026"),
+                PickerOption("MM/DD/YYYY", "MM/DD/YYYY", "e.g. 11/30/2026")
+            ),
+            selectedValue = state.dateFormat,
+            onSelect = onSetDateFormat,
+            onDismiss = { showDateFormatSheet = false }
+        )
+    }
+
     state.updateResult?.takeIf { it.isUpdateAvailable }?.let { upd ->
         AlertDialog(
             onDismissRequest = onDismissUpdateDialog,
-            containerColor = colors.surface,
-            title = { Text("Update Available: v${upd.latestVersion}", fontWeight = FontWeight.Bold) },
+            containerColor = colors.cardSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Update Available: v${upd.latestVersion}", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("A new release of UrpWallet is available (current: v${upd.currentVersion}).", color = colors.textSecondary)
@@ -527,34 +619,61 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl)))
-                    }
-                    onDismissUpdateDialog()
-                }) { Text("Download") }
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.downloadUrl)))
+                        }
+                        onDismissUpdateDialog()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.invertedSurface,
+                        contentColor = colors.onInvertedSurface
+                    )
+                ) { Text("Download", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = onDismissUpdateDialog) { Text("Later") }
+                TextButton(onClick = onDismissUpdateDialog) { Text("Later", color = colors.textMuted) }
             }
         )
     }
 
     if (showPinDialog) {
         var pinInput by remember { mutableStateOf("") }
-        UrpFullScreenModal(onDismiss = { showPinDialog = false }) {
-            UrpModalHeader(
-                title = if (state.pinEnabled) "Disable Master PIN" else "Set Master PIN",
-                subtitle = if (state.pinEnabled) "Enter your 4-digit PIN to disable lock" else "Choose a 4-digit numeric PIN",
-                icon = Icons.Default.Lock,
-                iconTint = colors.primary,
-                iconBg = colors.primarySubtle,
-                onDismiss = { showPinDialog = false }
-            )
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center
+        val pinSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showPinDialog = false },
+            sheetState = pinSheetState,
+            containerColor = colors.cardSurface,
+            contentColor = colors.textPrimary,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.cardBorder) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (state.pinEnabled) "Disable Master PIN" else "Set Master PIN",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = if (state.pinEnabled) "Enter your 4-digit PIN to disable lock" else "Choose a 4-digit numeric PIN",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textMuted
+                    )
+                }
                 UrpPinDialer(
                     pin = pinInput,
                     onPinChange = { pinInput = it },
@@ -568,21 +687,15 @@ fun SettingsScreen(
     }
 
     if (showResetConfirm) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirm = false },
-            containerColor = colors.surface,
-            title = { Text("Reset Ledger?") },
-            text = { Text("This will replace all current accounts, transactions, budgets, bills, and debts with sample demo data.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onResetDemo()
-                        showResetConfirm = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger)
-                ) { Text("Reset") }
+        UrpDeleteDialog(
+            title = "Reset Ledger?",
+            message = "This will replace all current accounts, transactions, budgets, bills, and debts with sample demo data.",
+            confirmLabel = "Reset",
+            onConfirm = {
+                onResetDemo()
+                showResetConfirm = false
             },
-            dismissButton = { TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") } }
+            onDismiss = { showResetConfirm = false }
         )
     }
 
@@ -626,6 +739,38 @@ private fun SettingsIconBadge(icon: ImageVector, tint: Color, bg: Color) {
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsPillButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = modifier
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(colors.cardSurfaceSubtle)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -744,20 +889,36 @@ fun GDriveConfigSheet(
             val isSetupComplete = g.accessToken.isNotBlank()
 
             if (!isSetupComplete) {
-                OutlinedTextField(value = clientId, onValueChange = { clientId = it }, label = { Text("OAuth Client ID") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = clientSecret, onValueChange = { clientSecret = it }, label = { Text("OAuth Client Secret (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "OAuth Credentials",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary
+                        )
+                        OutlinedTextField(
+                            value = clientId,
+                            onValueChange = { clientId = it },
+                            label = { Text("OAuth Client ID") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = clientSecret,
+                            onValueChange = { clientSecret = it },
+                            label = { Text("OAuth Client Secret (optional)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
 
                 // Setup Guide
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = "Google Drive Setup Guide",
                             style = MaterialTheme.typography.titleSmall,
@@ -784,14 +945,14 @@ fun GDriveConfigSheet(
                                         modifier = Modifier
                                             .size(24.dp)
                                             .clip(CircleShape)
-                                            .background(colors.primary.copy(alpha = 0.14f)),
+                                            .background(colors.invertedSurface),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = "${index + 1}",
-                                            fontSize = 14.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = colors.primary
+                                            color = colors.onInvertedSurface
                                         )
                                     }
                                     Text(
@@ -804,7 +965,7 @@ fun GDriveConfigSheet(
                                 }
                             }
                         }
-                        HorizontalDivider(color = colors.border)
+                        HorizontalDivider(color = colors.cardBorder)
                         CopyableOAuthInfoRow(
                             label = "Package Name",
                             value = context.packageName,
@@ -824,17 +985,13 @@ fun GDriveConfigSheet(
                     }
                 }
             } else {
-                // Connected Account Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colors.primarySubtle.copy(alpha = 0.35f)),
-                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.3f)),
-                    modifier = Modifier.fillMaxWidth()
+                // Connected Account Hero Card
+                UrpBentoCard(
+                    cornerRadius = 24.dp,
+                    subtleGradient = true,
+                    contentPadding = PaddingValues(18.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -851,7 +1008,7 @@ fun GDriveConfigSheet(
                         Text(
                             text = g.userEmail.ifBlank { "Google OAuth" },
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = colors.textSecondary
                         )
                         if (g.lastBackupTime.isNotBlank()) {
@@ -867,16 +1024,8 @@ fun GDriveConfigSheet(
                 }
 
                 // Auto Backup Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = "Auto Backup",
                             style = MaterialTheme.typography.titleSmall,
@@ -900,10 +1049,10 @@ fun GDriveConfigSheet(
                                 }
                             )
                         }
-                        DropdownSelector(
-                            label = "Frequency",
-                            selectedText = frequency.replaceFirstChar { it.uppercase() },
+                        Text("Frequency", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                        UrpSegmentedPill(
                             options = listOf("hourly" to "Hourly", "daily" to "Daily", "weekly" to "Weekly"),
+                            selected = frequency,
                             onSelect = { newFreq ->
                                 frequency = newFreq
                                 onAutoSaveSettings(clientId, clientSecret, autoBackup, newFreq, retention.toIntOrNull() ?: 10)
@@ -928,16 +1077,8 @@ fun GDriveConfigSheet(
                 }
 
                 // Manual Backup & Restore Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colors.surfaceSubtle),
-                    border = BorderStroke(1.dp, colors.border),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = "Manual Backup & Restore",
                             style = MaterialTheme.typography.titleSmall,
@@ -945,33 +1086,51 @@ fun GDriveConfigSheet(
                             color = colors.textPrimary
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = onBackupNow,
-                                enabled = !state.isSyncing,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(if (!state.isSyncing) colors.invertedSurface else colors.cardSurfaceSubtle)
+                                    .clickable(enabled = !state.isSyncing) { onBackupNow() },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(if (state.isSyncing) "Syncing..." else "Backup Now", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (state.isSyncing) "Syncing..." else "Backup Now",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (!state.isSyncing) colors.onInvertedSurface else colors.textMuted
+                                )
                             }
-                            OutlinedButton(
-                                onClick = onRefreshBackups,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.cardSurfaceSubtle)
+                                    .border(1.dp, colors.cardBorder, CircleShape)
+                                    .clickable { onRefreshBackups() },
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text("List Backups", fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "List Backups",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary
+                                )
                             }
                         }
                         if (state.gdriveBackups.isNotEmpty()) {
                             var deletingBackup by remember { mutableStateOf<io.github.search4asraful.urpwallet.sync.BackupFileInfo?>(null) }
-                            HorizontalDivider(color = colors.border)
+                            HorizontalDivider(color = colors.cardBorder)
                             state.gdriveBackups.forEach { file ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(colors.surface)
-                                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(colors.cardSurfaceSubtle)
+                                        .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -984,18 +1143,32 @@ fun GDriveConfigSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { onRestore(file.id) }, modifier = Modifier.size(34.dp)) {
-                                            Icon(Icons.Default.Restore, contentDescription = "Restore", tint = colors.primary, modifier = Modifier.size(20.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.primarySubtle)
+                                                .clickable { onRestore(file.id) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Restore, contentDescription = "Restore", tint = colors.primary, modifier = Modifier.size(17.dp))
                                         }
-                                        IconButton(onClick = { deletingBackup = file }, modifier = Modifier.size(34.dp)) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete backup", tint = colors.danger, modifier = Modifier.size(19.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.dangerSubtle)
+                                                .clickable { deletingBackup = file },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete backup", tint = colors.danger, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
                             }
                             deletingBackup?.let { target ->
-                                io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog(
+                                UrpDeleteDialog(
                                     title = "Delete Backup",
                                     message = "Delete backup from ${formatBackupTimestamp(target)} on Google Drive?",
                                     onConfirm = {
@@ -1009,14 +1182,22 @@ fun GDriveConfigSheet(
                     }
                 }
 
-                OutlinedButton(
-                    onClick = onDisconnect,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .border(1.dp, colors.danger.copy(alpha = 0.35f), CircleShape)
+                        .clickable { onDisconnect() },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("Disconnect Google Drive", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Disconnect Google Drive",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.danger
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -1041,10 +1222,10 @@ private fun CopyableOAuthInfoRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.cardSurfaceSubtle)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1052,8 +1233,16 @@ private fun CopyableOAuthInfoRow(
             Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textMuted)
             Text(value, style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
         }
-        IconButton(onClick = onCopy, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.ContentCopy, contentDescription = "Copy $label", tint = colors.primary, modifier = Modifier.size(16.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(colors.cardSurface)
+                .border(1.dp, colors.cardBorder, CircleShape)
+                .clickable(onClick = onCopy),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.ContentCopy, contentDescription = "Copy $label", tint = colors.textPrimary, modifier = Modifier.size(15.dp))
         }
     }
 }

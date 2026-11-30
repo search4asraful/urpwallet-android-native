@@ -1,6 +1,8 @@
 package io.github.search4asraful.urpwallet.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,10 +24,12 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,28 +41,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.search4asraful.urpwallet.data.model.BillWithDetails
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
+import io.github.search4asraful.urpwallet.data.repository.BillRepository
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmPayBillDialog
-import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
-import io.github.search4asraful.urpwallet.ui.components.SectionHeader
+import io.github.search4asraful.urpwallet.ui.components.ConfirmSettleOverdueDialog
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
-import io.github.search4asraful.urpwallet.ui.components.UrpCard
-import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpProgressBar
+import io.github.search4asraful.urpwallet.ui.components.UrpSectionHeader
 import io.github.search4asraful.urpwallet.ui.components.iconForName
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
+import java.time.LocalDate
 
 @Composable
 fun DashboardScreen(
@@ -75,81 +87,172 @@ fun DashboardScreen(
 ) {
     val colors = LocalUrpColors.current
     val curr = state.baseCurrency
-    val priv = state.privacyMode
     var payingBill by remember { mutableStateOf<BillWithDetails?>(null) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (state.accounts.isEmpty() && state.transactions.isEmpty()) {
             item {
-                UrpCard {
-                    Text("Welcome to UrpWallet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                UrpBentoCard(cornerRadius = 24.dp) {
+                    Text(
+                        "Welcome to UrpWallet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
                     Spacer(Modifier.height(6.dp))
-                    Text("Your ledger is currently empty. Add an account or load sample demo data to explore all features.", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onSeedDemo, shape = RoundedCornerShape(12.dp)) {
-                        Text("Load Demo Data", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Your ledger is currently empty. Add an account or load sample demo data to explore all features.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = onSeedDemo,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.invertedSurface,
+                            contentColor = colors.onInvertedSurface
+                        )
+                    ) {
+                        Text("Load Demo Data", fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // Net Worth Hero Card
+        // 1. Net Worth Hero Card with sparkline & delta pill
         item {
-            UrpHeroCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Total Net Worth", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+            val monthlyNet = state.cashFlow.income - state.cashFlow.expense
+            val isPositiveDelta = monthlyNet >= 0
+            val sparkPoints = remember(state.monthlyTrends) {
+                if (state.monthlyTrends.isEmpty()) listOf(0.4f, 0.45f, 0.42f, 0.5f, 0.55f, 0.6f)
+                else {
+                    val nets = state.monthlyTrends.map { it.income - it.expense }
+                    val min = nets.minOrNull() ?: 0.0
+                    val max = nets.maxOrNull() ?: 1.0
+                    val span = (max - min).takeIf { it > 0.0 } ?: 1.0
+                    nets.map { ((it - min) / span).toFloat().coerceIn(0.1f, 0.95f) }
+                }
+            }
+
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Total Net Worth",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.textMuted
+                    )
                     StatusPill(
-                        text = curr,
-                        textColor = colors.primary,
-                        backgroundColor = colors.primary.copy(alpha = 0.14f)
+                        text = if (isPositiveDelta) "+${state.cashFlow.savingsRate.toInt()}% saved" else "Deficit",
+                        textColor = if (isPositiveDelta) colors.primary else colors.danger,
+                        backgroundColor = if (isPositiveDelta) colors.primarySubtle else colors.dangerSubtle
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    CurrencyManager.formatCurrency(state.netWorth, curr, priv),
-                    style = UrpTextStyles.amountHero,
-                    color = colors.textPrimary
-                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    UrpAmountText(
+                        amount = state.netWorth,
+                        currency = curr,
+                        style = UrpTextStyles.amountHero,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    // Thin sparkline trend
+                    val lineColor = if (isPositiveDelta) colors.primary else colors.danger
+                    Canvas(modifier = Modifier.width(72.dp).height(28.dp)) {
+                        if (sparkPoints.size >= 2) {
+                            val stepX = size.width / (sparkPoints.size - 1)
+                            val path = Path()
+                            sparkPoints.forEachIndexed { idx, v ->
+                                val x = idx * stepX
+                                val y = size.height * (1f - v)
+                                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                            }
+                            drawPath(
+                                path = path,
+                                color = lineColor,
+                                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatusPill(
-                        text = "Assets ${CurrencyManager.formatCurrency(state.totalAssets, curr, priv)}",
-                        textColor = colors.primary,
-                        backgroundColor = colors.primary.copy(alpha = 0.12f)
-                    )
-                    StatusPill(
-                        text = "Debt ${CurrencyManager.formatCurrency(state.totalLiabilities, curr, priv)}",
-                        textColor = colors.danger,
-                        backgroundColor = colors.danger.copy(alpha = 0.12f)
-                    )
+                HorizontalDivider(color = colors.cardBorder)
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
+                        Text("Assets", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = state.totalAssets,
+                            currency = curr,
+                            style = UrpTextStyles.amountSmall,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.danger))
+                        Text("Debt", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = state.totalLiabilities,
+                            currency = curr,
+                            style = UrpTextStyles.amountSmall,
+                            color = colors.textPrimary
+                        )
+                    }
                 }
             }
         }
 
-        // Quick Actions Row
+        // 2. 4-Tile Quick-Action Strip
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickActionButton(
-                    icon = Icons.Default.Remove,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QuickActionTile(
+                    icon = Icons.Default.ArrowUpward,
                     label = "Expense",
                     tint = colors.danger,
                     bg = colors.dangerSubtle,
                     onClick = { onQuickAddTransaction(TransactionType.EXPENSE) },
                     modifier = Modifier.weight(1f)
                 )
-                QuickActionButton(
-                    icon = Icons.Default.Add,
+                QuickActionTile(
+                    icon = Icons.Default.ArrowDownward,
                     label = "Income",
                     tint = colors.primary,
                     bg = colors.primarySubtle,
                     onClick = { onQuickAddTransaction(TransactionType.INCOME) },
                     modifier = Modifier.weight(1f)
                 )
-                QuickActionButton(
+                QuickActionTile(
                     icon = Icons.Default.SwapHoriz,
                     label = "Transfer",
                     tint = colors.info,
@@ -157,211 +260,368 @@ fun DashboardScreen(
                     onClick = { onQuickAddTransaction(TransactionType.TRANSFER) },
                     modifier = Modifier.weight(1f)
                 )
+                QuickActionTile(
+                    icon = Icons.Default.EventRepeat,
+                    label = "Bills",
+                    tint = colors.purple,
+                    bg = colors.purple.copy(alpha = 0.14f),
+                    onClick = onNavigateToBills,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
-        // Monthly Cash Flow
-        item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UrpCard(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.size(28.dp).clip(CircleShape).background(colors.primarySubtle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text("Income", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        CurrencyManager.formatCurrency(state.cashFlow.income, curr, priv),
-                        style = UrpTextStyles.amountLarge,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                UrpCard(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier.size(28.dp).clip(CircleShape).background(colors.dangerSubtle),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text("Expenses", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        CurrencyManager.formatCurrency(state.cashFlow.expense, curr, priv),
-                        style = UrpTextStyles.amountLarge,
-                        color = colors.danger,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        // Safe-to-Spend Card
+        // 3. 2-Column Bento Metric Grid: Daily Safe-to-Spend & Monthly Flow
         item {
             val sts = state.safeToSpend
-            UrpCard(onClick = onNavigateToBudgets) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Daily Safe-to-Spend", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)
-                        Spacer(Modifier.height(4.dp))
+            val stsProgress = if (sts.totalBudgeted > 0.0) (sts.totalSpent / sts.totalBudgeted).toFloat().coerceIn(0f, 1f) else 0f
+            val flowRatio = if (state.cashFlow.income > 0.0) {
+                (state.cashFlow.expense / state.cashFlow.income).toFloat().coerceIn(0f, 1f)
+            } else if (state.cashFlow.expense > 0.0) 1f else 0f
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Left Tile: Daily Safe-to-Spend
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = onNavigateToBudgets
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            CurrencyManager.formatCurrency(sts.dailySafeToSpend, curr, priv),
-                            style = UrpTextStyles.amountLarge,
+                            "Safe-to-Spend",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (sts.isOverBudget) "Over" else "${sts.daysLeftInMonth}d",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
                             color = if (sts.isOverBudget) colors.danger else colors.primary
                         )
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        StatusPill(
-                            text = if (sts.isOverBudget) "Over Budget" else "${sts.daysLeftInMonth}d left",
-                            textColor = if (sts.isOverBudget) colors.danger else colors.primary,
-                            backgroundColor = if (sts.isOverBudget) colors.dangerSubtle else colors.primarySubtle
-                        )
-                        Text("Savings ${state.cashFlow.savingsRate.toInt()}%", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
-                    }
-                }
-                if (sts.totalBudgeted > 0.0) {
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
+                    UrpAmountText(
+                        amount = sts.dailySafeToSpend,
+                        currency = curr,
+                        style = UrpTextStyles.amountLarge.copy(fontSize = 19.sp),
+                        color = if (sts.isOverBudget) colors.danger else colors.textPrimary
+                    )
+                    Spacer(Modifier.height(10.dp))
                     UrpProgressBar(
-                        progress = (sts.totalSpent / sts.totalBudgeted).toFloat(),
+                        progress = stsProgress,
                         color = if (sts.isOverBudget) colors.danger else colors.primary
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (sts.totalBudgeted > 0) "Daily limit" else "No budgets set",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                }
+
+                // Right Tile: Monthly Flow with minimal circular progress ring
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = onNavigateToTransactions
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            "Spent ${CurrencyManager.formatCurrency(sts.totalSpent, curr, priv)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                        Text(
-                            "Budget ${CurrencyManager.formatCurrency(sts.totalBudgeted, curr, priv)}",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Monthly Flow",
+                            style = MaterialTheme.typography.labelMedium,
                             color = colors.textMuted
                         )
+                        val trackColor = colors.cardSurfaceSubtle
+                        val ringColor = if (flowRatio > 0.9f) colors.danger else colors.primary
+                        Canvas(modifier = Modifier.size(22.dp)) {
+                            val strokeW = 3.dp.toPx()
+                            drawArc(
+                                color = trackColor,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = strokeW)
+                            )
+                            drawArc(
+                                color = ringColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f * flowRatio,
+                                useCenter = false,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    UrpAmountText(
+                        amount = state.cashFlow.income,
+                        currency = curr,
+                        prefix = "+",
+                        style = UrpTextStyles.amountMedium,
+                        color = colors.primary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    UrpAmountText(
+                        amount = state.cashFlow.expense,
+                        currency = curr,
+                        prefix = "-",
+                        style = UrpTextStyles.amountMedium,
+                        color = colors.danger
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "In vs Out",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
                 }
             }
         }
 
-        // Upcoming Active Bills
+        // 4. Upcoming & Overdue Bills
         val activeBills = state.bills.filter { it.bill.isActive }.take(3)
         if (activeBills.isNotEmpty()) {
             item {
-                SectionHeader("Upcoming Bills", actionLabel = "View all", onAction = onNavigateToBills)
+                UrpSectionHeader(
+                    title = "Upcoming Bills",
+                    showArrowButton = true,
+                    onAction = onNavigateToBills
+                )
             }
-            items(activeBills, key = { "bill_${it.bill.id}" }) { item ->
-                UrpCard {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                item.bill.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "Due ${DateFormatUtils.formatDate(item.bill.nextDate, state.dateFormat)} • ${item.bill.frequency.displayName}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+            item {
+                val todayIso = LocalDate.now().toString()
+                UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(0.dp)) {
+                    activeBills.forEachIndexed { idx, item ->
+                        val isOverdue = item.bill.nextDate < todayIso
+                        val billCurr = item.bill.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: curr
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { payingBill = item }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    item.bill.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${if (isOverdue) "Overdue" else "Due"} ${DateFormatUtils.formatDate(item.bill.nextDate, state.dateFormat)} • ${item.bill.frequency.displayName}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isOverdue) colors.danger else colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                UrpAmountText(
+                                    amount = item.bill.amount,
+                                    currency = billCurr,
+                                    style = UrpTextStyles.amountSmall,
+                                    color = if (item.bill.billType == TransactionType.INCOME) colors.primary else colors.textPrimary
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (isOverdue) colors.dangerSubtle else colors.invertedSurface)
+                                        .clickable { payingBill = item }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (isOverdue) "Settle" else "Pay",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOverdue) colors.danger else colors.onInvertedSurface
+                                    )
+                                }
+                            }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                CurrencyManager.formatCurrency(item.bill.amount, curr, priv),
-                                style = UrpTextStyles.amountSmall,
-                                color = if (item.bill.billType == TransactionType.INCOME) colors.primary else colors.textPrimary
+                        if (idx < activeBills.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = colors.cardBorder
                             )
-                            FilledTonalButton(
-                                onClick = { payingBill = item },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(10.dp)
-                            ) { Text("Pay", style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                 }
             }
         }
 
-        // Recent Transactions
+        // 5. Budget Progress Preview
+        val topBudgets = state.budgets.take(3)
+        if (topBudgets.isNotEmpty()) {
+            item {
+                UrpSectionHeader(
+                    title = "Budgets",
+                    showArrowButton = true,
+                    onAction = onNavigateToBudgets
+                )
+            }
+            item {
+                UrpBentoCard(
+                    cornerRadius = 24.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = onNavigateToBudgets
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        topBudgets.forEach { b ->
+                            val pct = (b.spentPercentage / 100.0).toFloat()
+                            val barColor = when {
+                                pct >= 1f -> colors.danger
+                                pct >= 0.8f -> colors.warning
+                                else -> colors.primary
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        b.budget.name,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        UrpAmountText(
+                                            amount = b.spent,
+                                            currency = curr,
+                                            style = UrpTextStyles.amountSmall,
+                                            color = barColor
+                                        )
+                                        Text("/", style = UrpTextStyles.amountSmall, color = colors.textMuted)
+                                        UrpAmountText(
+                                            amount = b.budget.amount,
+                                            currency = curr,
+                                            style = UrpTextStyles.amountSmall,
+                                            color = colors.textMuted
+                                        )
+                                    }
+                                }
+                                UrpProgressBar(progress = pct, color = barColor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Recent Transactions
         item {
-            SectionHeader("Recent Activity", actionLabel = "See all", onAction = onNavigateToTransactions)
+            UrpSectionHeader(
+                title = "Recent Activity",
+                actionLabel = "See all",
+                onAction = onNavigateToTransactions
+            )
         }
 
         val recentTxs = state.transactions.take(6)
         if (recentTxs.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.AutoMirrored.Filled.ReceiptLong,
                     title = "No transactions yet",
-                    subtitle = "Tap + Expense or + Income above to record your first entry."
+                    subtitle = "Tap Expense or Income above to record your first entry.",
+                    ctaLabel = "Add Expense",
+                    onCtaClick = { onQuickAddTransaction(TransactionType.EXPENSE) }
                 )
             }
         } else {
-            items(recentTxs, key = { "dash_tx_${it.transaction.id}" }) { item ->
-                val tx = item.transaction
-                val iconTint = parseHexColor(item.categoryColor, colors.primary)
-                UrpCard(onClick = { onEditTransaction(item) }) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+            item {
+                UrpBentoCard(cornerRadius = 24.dp, contentPadding = PaddingValues(0.dp)) {
+                    recentTxs.forEachIndexed { idx, item ->
+                        val tx = item.transaction
+                        val iconTint = parseHexColor(item.categoryColor, colors.primary)
+                        Row(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(iconTint.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clickable { onEditTransaction(item) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (tx.txType == TransactionType.TRANSFER) Icons.Default.SwapHoriz else iconForName(item.categoryIcon),
-                                contentDescription = null,
-                                tint = iconTint,
-                                modifier = Modifier.size(20.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(iconTint.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (tx.txType == TransactionType.TRANSFER) Icons.Default.SwapHoriz else iconForName(item.categoryIcon),
+                                    contentDescription = null,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    tx.payee?.takeIf { it.isNotBlank() } ?: item.categoryName ?: tx.txType.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "${DateFormatUtils.formatDate(tx.date, state.dateFormat)} • ${item.accountName ?: ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            val amountColor = when (tx.txType) {
+                                TransactionType.INCOME -> colors.primary
+                                TransactionType.EXPENSE -> colors.danger
+                                TransactionType.TRANSFER -> colors.info
+                            }
+                            val prefix = when (tx.txType) {
+                                TransactionType.INCOME -> "+"
+                                TransactionType.EXPENSE -> "-"
+                                TransactionType.TRANSFER -> ""
+                            }
+                            UrpAmountText(
+                                amount = tx.amount,
+                                currency = tx.currency,
+                                prefix = prefix,
+                                style = UrpTextStyles.amountMedium,
+                                color = amountColor
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                tx.payee?.takeIf { it.isNotBlank() } ?: item.categoryName ?: tx.txType.displayName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                "${DateFormatUtils.formatDate(tx.date, state.dateFormat)} • ${item.accountName ?: ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        if (idx < recentTxs.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = colors.cardBorder
                             )
                         }
-                        val amountColor = when (tx.txType) {
-                            TransactionType.INCOME -> colors.primary
-                            TransactionType.EXPENSE -> colors.danger
-                            TransactionType.TRANSFER -> colors.info
-                        }
-                        val prefix = if (priv) "" else when (tx.txType) {
-                            TransactionType.INCOME -> "+"
-                            TransactionType.EXPENSE -> "-"
-                            TransactionType.TRANSFER -> ""
-                        }
-                        Text(
-                            "$prefix${CurrencyManager.formatCurrency(tx.amount, tx.currency, priv)}",
-                            style = UrpTextStyles.amountMedium,
-                            color = amountColor
-                        )
                     }
                 }
             }
@@ -371,11 +631,11 @@ fun DashboardScreen(
     payingBill?.let { item ->
         val billCurr = item.bill.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: curr
         val dueDates = remember(item.bill) {
-            io.github.search4asraful.urpwallet.data.repository.BillRepository.computeDueOccurrences(item.bill)
+            BillRepository.computeDueOccurrences(item.bill)
         }
         if (dueDates.size > 1) {
-            val nextAfter = io.github.search4asraful.urpwallet.data.repository.BillRepository.calculateNextDate(dueDates.last(), item.bill.frequency)
-            io.github.search4asraful.urpwallet.ui.components.ConfirmSettleOverdueDialog(
+            val nextAfter = BillRepository.calculateNextDate(dueDates.last(), item.bill.frequency)
+            ConfirmSettleOverdueDialog(
                 billName = item.bill.name,
                 billTypeLabel = item.bill.billType.displayName.lowercase(),
                 singleFormattedAmount = CurrencyManager.formatCurrency(item.bill.amount, billCurr, false),
@@ -414,7 +674,7 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun QuickActionButton(
+private fun QuickActionTile(
     icon: ImageVector,
     label: String,
     tint: Color,
@@ -423,8 +683,10 @@ private fun QuickActionButton(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalUrpColors.current
-    UrpCard(
+    UrpBentoCard(
         modifier = modifier,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 6.dp),
         onClick = onClick
     ) {
         Column(
@@ -433,12 +695,21 @@ private fun QuickActionButton(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
-                modifier = Modifier.size(36.dp).clip(CircleShape).background(bg),
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(bg),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary,
+                maxLines = 1
+            )
         }
     }
 }

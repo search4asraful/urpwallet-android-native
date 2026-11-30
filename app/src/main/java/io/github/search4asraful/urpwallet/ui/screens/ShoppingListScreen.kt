@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -30,13 +31,19 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -60,11 +68,15 @@ import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.evaluateAmountExpression
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -114,24 +126,36 @@ fun ShoppingListScreen(
         }
     }
 
+    val grouped = remember(displayed) {
+        displayed.groupBy { it.category?.takeIf { c -> c.isNotBlank() } ?: "General" }
+    }
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Estimated Remaining Hero Card
         item {
-            UrpHeroCard {
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(18.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Estimated Remaining", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-                        Text(
-                            CurrencyManager.formatCurrency(estimatedRemaining, state.baseCurrency, state.privacyMode),
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Estimated Remaining", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = estimatedRemaining,
+                            currency = state.baseCurrency,
                             style = UrpTextStyles.amountHero,
-                            color = colors.primary
+                            color = colors.textPrimary
                         )
                         Text(
                             "${toBuyItems.size} to buy • ${doneItems.size} completed",
@@ -139,171 +163,235 @@ fun ShoppingListScreen(
                             color = colors.textMuted
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (doneItems.isNotEmpty()) {
-                            FilledTonalIconButton(onClick = onClearChecked) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = "Clear done")
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.invertedSurface)
+                                .clickable { showAddModal = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(15.dp))
+                                Text("Detailed", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
                             }
                         }
-                        Button(onClick = { showAddModal = true }, shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("New", fontWeight = FontWeight.SemiBold)
+                        if (doneItems.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.cardSurfaceSubtle)
+                                    .border(1.dp, colors.cardBorder, CircleShape)
+                                    .clickable { onClearChecked() }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    "Clear Done",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Inline Quick-Add Bar
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(colors.cardSurface)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
-                    value = quickTitle,
-                    onValueChange = { quickTitle = it },
-                    placeholder = { Text("Quick add item...") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                FilledTonalIconButton(
-                    onClick = { if (quickTitle.isNotBlank()) submitQuickAdd() else showAddModal = true },
-                    modifier = Modifier.size(50.dp)
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (quickTitle.isEmpty()) {
+                        Text("Add item...", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                    }
+                    BasicTextField(
+                        value = quickTitle,
+                        onValueChange = { quickTitle = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                        cursorBrush = SolidColor(colors.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { submitQuickAdd() }),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(colors.invertedSurface)
+                        .clickable { if (quickTitle.isNotBlank()) submitQuickAdd() else showAddModal = true },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add item")
+                    Icon(Icons.Default.Add, contentDescription = "Add item", tint = colors.onInvertedSurface, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
+        // Status Filter
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ShoppingFilter.entries.forEach { f ->
-                    val selected = filter == f
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.primarySubtle else colors.surface)
-                            .border(
-                                1.dp,
-                                if (selected) colors.primary.copy(alpha = 0.45f) else colors.border,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable { filter = f },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            f.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.primary else colors.textSecondary
-                        )
-                    }
-                }
-            }
+            UrpSegmentedPill(
+                options = ShoppingFilter.entries.map { it to it.label },
+                selected = filter,
+                onSelect = { filter = it }
+            )
         }
 
         if (displayed.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.Default.ShoppingCart,
                     title = if (filter == ShoppingFilter.DONE) "No completed items" else "Shopping list is empty",
-                    subtitle = "Type above to quickly add items or tap New for quantity & price."
+                    subtitle = "Type above to quickly add items or tap Detailed for quantity & price."
                 )
             }
         } else {
-            items(displayed, key = { it.id }) { item ->
-                val priorityColor = when (item.priority) {
-                    ShoppingPriority.HIGH -> colors.danger
-                    ShoppingPriority.NORMAL -> colors.info
-                    ShoppingPriority.LOW -> colors.textMuted
-                }
-                val priorityBg = when (item.priority) {
-                    ShoppingPriority.HIGH -> colors.dangerSubtle
-                    ShoppingPriority.NORMAL -> colors.infoSubtle
-                    ShoppingPriority.LOW -> colors.surfaceHover
-                }
-                val curr = item.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
+            grouped.forEach { (groupName, groupItems) ->
+                item(key = "group_$groupName") {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            groupName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(0.dp)) {
+                            groupItems.forEachIndexed { idx, item ->
+                                val priorityDot = when (item.priority) {
+                                    ShoppingPriority.HIGH -> colors.danger
+                                    ShoppingPriority.NORMAL -> colors.warning
+                                    ShoppingPriority.LOW -> colors.textMuted
+                                }
+                                val curr = item.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
+                                val dismissState = rememberSwipeToDismissBoxState()
+                                LaunchedEffect(dismissState.currentValue) {
+                                    if (dismissState.currentValue == SwipeToDismissBoxValue.StartToEnd) {
+                                        onToggleChecked(item.id)
+                                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                                    } else if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+                                        dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                                    }
+                                }
 
-                UrpCard(onClick = { editing = item }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(if (item.isChecked) colors.primary else Color.Transparent)
-                                .border(
-                                    1.8.dp,
-                                    if (item.isChecked) colors.primary else colors.textMuted,
-                                    CircleShape
-                                )
-                                .clickable { onToggleChecked(item.id) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (item.isChecked) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = "Done",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    item.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (item.isChecked) colors.textMuted else colors.textPrimary,
-                                    textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (item.priority == ShoppingPriority.HIGH && !item.isChecked) {
-                                    StatusPill(item.priority.displayName, priorityColor, priorityBg)
+                                SwipeToDismissBox(
+                                    state = dismissState,
+                                    enableDismissFromEndToStart = false,
+                                    backgroundContent = {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(colors.primarySubtle)
+                                                .padding(horizontal = 20.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Default.Check, contentDescription = "Toggle check", tint = colors.primary)
+                                        }
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(colors.cardSurface)
+                                            .clickable { editing = item }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(if (item.isChecked) colors.invertedSurface else Color.Transparent)
+                                                .border(
+                                                    1.8.dp,
+                                                    if (item.isChecked) colors.invertedSurface else colors.textMuted,
+                                                    CircleShape
+                                                )
+                                                .clickable { onToggleChecked(item.id) },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (item.isChecked) {
+                                                Icon(
+                                                    Icons.Default.Check,
+                                                    contentDescription = "Done",
+                                                    tint = colors.onInvertedSurface,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (!item.isChecked) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .clip(CircleShape)
+                                                            .background(priorityDot)
+                                                    )
+                                                }
+                                                Text(
+                                                    item.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (item.isChecked) colors.textMuted else colors.textPrimary,
+                                                    textDecoration = if (item.isChecked) TextDecoration.LineThrough else TextDecoration.None,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                item.quantity?.takeIf { it.isNotBlank() }?.let { qty ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .clip(CircleShape)
+                                                            .background(colors.cardSurfaceSubtle)
+                                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                                    ) {
+                                                        Text(qty, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                                                    }
+                                                }
+                                            }
+                                            item.note?.takeIf { it.isNotBlank() }?.let { note ->
+                                                Text(
+                                                    note,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        item.estimatedPrice?.let { price ->
+                                            Spacer(Modifier.width(8.dp))
+                                            UrpAmountText(
+                                                amount = price,
+                                                currency = curr,
+                                                style = UrpTextStyles.amountSmall,
+                                                color = if (item.isChecked) colors.textMuted else colors.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                                if (idx < groupItems.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
                                 }
                             }
-                            val meta = buildList {
-                                item.quantity?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                item.category?.takeIf { it.isNotBlank() }?.let { add(it) }
-                                item.note?.takeIf { it.isNotBlank() }?.let { add(it) }
-                            }
-                            if (meta.isNotEmpty()) {
-                                Text(
-                                    meta.joinToString(" • "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        item.estimatedPrice?.let { price ->
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                CurrencyManager.formatCurrency(price, curr, state.privacyMode),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (item.isChecked) colors.textMuted else colors.textPrimary
-                            )
                         }
                     }
                 }

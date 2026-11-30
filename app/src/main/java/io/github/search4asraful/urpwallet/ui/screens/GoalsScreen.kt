@@ -22,14 +22,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -45,7 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.search4asraful.urpwallet.data.model.CreateGoalInput
@@ -55,17 +63,24 @@ import io.github.search4asraful.urpwallet.data.model.UpdateGoalInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.ArithmeticDialerSheet
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerField
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpProgressBar
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.evaluateAmountExpression
 import io.github.search4asraful.urpwallet.ui.components.iconForName
@@ -115,35 +130,57 @@ fun GoalsScreen(
     val activeCount = state.goals.count { it.status == GoalStatus.ACTIVE }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            UrpHeroCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Savings Goals", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-                            Text(
-                                CurrencyManager.formatCurrency(totalSaved, state.baseCurrency, state.privacyMode),
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Savings Goals", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)
+                            UrpAmountText(
+                                amount = totalSaved,
+                                currency = state.baseCurrency,
                                 style = UrpTextStyles.amountHero,
-                                color = colors.primary
+                                color = colors.textPrimary
                             )
-                            Text(
-                                "of ${CurrencyManager.formatCurrency(totalTarget, state.baseCurrency, state.privacyMode)} • $overallPct% overall ($activeCount active)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textMuted
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("of", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                                UrpAmountText(
+                                    amount = totalTarget,
+                                    currency = state.baseCurrency,
+                                    style = UrpTextStyles.amountSmall,
+                                    color = colors.textSecondary
+                                )
+                                Text("• $overallPct% ($activeCount active)", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                            }
                         }
-                        Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("New", fontWeight = FontWeight.SemiBold)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.invertedSurface)
+                                .clickable { showAdd = true }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(16.dp))
+                                Text("New", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
+                            }
                         }
                     }
                     UrpProgressBar(progress = overallProgress, color = colors.primary)
@@ -152,49 +189,26 @@ fun GoalsScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                val options = listOf<Pair<GoalStatus?, String>>(
+            UrpSegmentedPill(
+                options = listOf<Pair<GoalStatus?, String>>(
                     null to "All",
                     GoalStatus.ACTIVE to "Active",
                     GoalStatus.COMPLETED to "Done",
                     GoalStatus.PAUSED to "Paused"
-                )
-                options.forEach { (st, label) ->
-                    val selected = filterStatus == st
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.primarySubtle else colors.surface)
-                            .border(
-                                1.dp,
-                                if (selected) colors.primary.copy(alpha = 0.45f) else colors.border,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clickable { filterStatus = st },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.primary else colors.textSecondary
-                        )
-                    }
-                }
-            }
+                ),
+                selected = filterStatus,
+                onSelect = { filterStatus = it }
+            )
         }
 
         if (displayed.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.Default.Flag,
                     title = "No savings goals",
-                    subtitle = "Set targets for emergencies, gadgets, travel, or milestones."
+                    subtitle = "Set targets for emergencies, gadgets, travel, or milestones.",
+                    ctaLabel = "Create Goal",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
@@ -215,7 +229,11 @@ fun GoalsScreen(
                     GoalStatus.PAUSED -> colors.warningSubtle
                 }
 
-                UrpCard(onClick = { editing = goal }) {
+                UrpBentoCard(
+                    cornerRadius = 20.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = { editing = goal }
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -223,9 +241,9 @@ fun GoalsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(accent.copy(alpha = 0.16f)),
+                                    .background(accent.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -244,7 +262,7 @@ fun GoalsScreen(
                                     Text(
                                         goal.name,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Bold,
                                         color = colors.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -255,7 +273,7 @@ fun GoalsScreen(
                                 Text(
                                     buildString {
                                         append("$pct% funded")
-                                        goal.deadline?.let { append(" • Target ${DateFormatUtils.formatDate(it, state.dateFormat)}") }
+                                        goal.deadline?.let { append(" • ${DateFormatUtils.formatDate(it, state.dateFormat)}") }
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textMuted,
@@ -265,14 +283,17 @@ fun GoalsScreen(
                             }
                             if (goal.status != GoalStatus.COMPLETED) {
                                 Spacer(Modifier.width(8.dp))
-                                FilledTonalButton(
-                                    onClick = { contributing = goal },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.invertedSurface)
+                                        .clickable { contributing = goal }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Fund", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(14.dp))
+                                        Text("Fund", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
+                                    }
                                 }
                             }
                         }
@@ -281,24 +302,37 @@ fun GoalsScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "${CurrencyManager.formatCurrency(goal.currentAmount, gCurr, state.privacyMode)} / ${CurrencyManager.formatCurrency(goal.targetAmount, gCurr, state.privacyMode)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                if (remaining > 0.0) {
-                                    "${CurrencyManager.formatCurrency(remaining, gCurr, state.privacyMode)} left"
-                                } else {
-                                    "Goal reached!"
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (remaining > 0.0) colors.textMuted else colors.primary,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                UrpAmountText(
+                                    amount = goal.currentAmount,
+                                    currency = gCurr,
+                                    style = UrpTextStyles.amountSmall,
+                                    color = colors.textPrimary
+                                )
+                                Text("/", style = UrpTextStyles.amountSmall, color = colors.textMuted)
+                                UrpAmountText(
+                                    amount = goal.targetAmount,
+                                    currency = gCurr,
+                                    style = UrpTextStyles.amountSmall,
+                                    color = colors.textMuted
+                                )
+                            }
+                            if (remaining > 0.0) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    UrpAmountText(
+                                        amount = remaining,
+                                        currency = gCurr,
+                                        style = UrpTextStyles.amountSmall,
+                                        color = colors.textMuted
+                                    )
+                                    Text("left", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                                }
+                            } else {
+                                Text("Goal reached!", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
                         }
 
                         goal.note?.takeIf { it.isNotBlank() }?.let { note ->
@@ -374,51 +408,21 @@ fun GoalsScreen(
 
     contributing?.let { goal ->
         val gCurr = goal.currency?.takeIf { it.isNotBlank() } ?: state.baseCurrency
-        var amtStr by remember { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { contributing = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Add Funds to ${goal.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                UrpAmountInputCard(
-                    label = "Contribution Amount",
-                    value = amtStr,
-                    onValueChange = { amtStr = it },
-                    currencySymbol = CurrencyManager.getCurrencySymbol(gCurr),
-                    accentColor = parseHexColor(goal.color, colors.primary)
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { contributing = null },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Cancel")
-                    }
-                    val resolved = evaluateAmountExpression(amtStr)?.toDoubleOrNull() ?: 0.0
-                    Button(
-                        onClick = {
-                            if (resolved > 0.0) {
-                                onAddContribution(goal.id, resolved)
-                                contributing = null
-                            }
-                        },
-                        enabled = resolved > 0.0,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Add Funds")
-                    }
+        ArithmeticDialerSheet(
+            initialAmount = "",
+            currencyCode = gCurr,
+            title = "Add Funds",
+            subtitle = goal.name,
+            confirmLabel = "Add Funds",
+            onDismiss = { contributing = null },
+            onDone = { res ->
+                val resolved = res.toDoubleOrNull() ?: 0.0
+                if (resolved > 0.0) {
+                    onAddContribution(goal.id, resolved)
                 }
-                Spacer(Modifier.height(12.dp))
+                contributing = null
             }
-        }
+        )
     }
 
     deleting?.let { goal ->
@@ -464,17 +468,58 @@ private fun GoalFormModal(
     var icon by remember { mutableStateOf(existing?.icon ?: GOAL_ICONS.first()) }
     var status by remember { mutableStateOf(existing?.status ?: GoalStatus.ACTIVE) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
+    var showTargetDialer by remember { mutableStateOf(false) }
+    var showCurrentDialer by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
     val accent = parseHexColor(color, colors.primary)
+    val currSymbol = CurrencyManager.getCurrencySymbol(currency)
+
+    val resolvedTarget = evaluateAmountExpression(targetStr)?.toDoubleOrNull() ?: 0.0
+    val resolvedCurrent = (evaluateAmountExpression(currentStr)?.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val canSave = name.isNotBlank() && resolvedTarget > 0.0
 
     UrpFullScreenModal(onDismiss = onDismiss) {
-        UrpModalHeader(
-            title = if (existing == null) "New Goal" else "Edit Goal",
-            subtitle = "Track savings towards a target",
-            icon = iconForName(icon),
-            iconTint = accent,
-            iconBg = accent.copy(alpha = 0.16f),
-            onDismiss = onDismiss
-        )
+        // Compact Top Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = if (existing == null) "New Goal" else "Edit Goal",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            if (onDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .clickable { onDelete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Spacer(Modifier.size(38.dp))
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         Column(
@@ -484,157 +529,251 @@ private fun GoalFormModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text("Goal Name") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            UrpAmountInputCard(
-                label = "Target Amount",
-                value = targetStr,
-                onValueChange = { targetStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = accent
-            )
-
-            UrpAmountInputCard(
-                label = "Current Saved",
-                value = currentStr,
-                onValueChange = { currentStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = colors.primary
-            )
-
-            DropdownSelector(
-                label = "Currency",
-                selectedText = currency,
-                options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to "${it.code} (${it.symbol})" },
-                onSelect = { currency = it }
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                UrpDatePickerField(
-                    label = "Target Date (optional)",
-                    isoDate = deadline,
-                    dateFormat = dateFormat,
-                    onDateSelected = { deadline = it },
-                    modifier = Modifier.weight(1f)
-                )
-                if (deadline.isNotBlank()) {
-                    OutlinedButton(
-                        onClick = { deadline = "" },
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Clear")
-                    }
+            // 2-Column Hero Amount Row: Target Amount & Current Saved
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 20.dp,
+                    subtleGradient = true,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showTargetDialer = true }
+                ) {
+                    Text("Target Amount", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (targetStr.isBlank()) "$currSymbol 0" else "$currSymbol ${targetStr}",
+                        style = UrpTextStyles.amountLarge,
+                        color = if (targetStr.isBlank()) colors.textMuted else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 20.dp,
+                    subtleGradient = true,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showCurrentDialer = true }
+                ) {
+                    Text("Current Saved", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (currentStr.isBlank()) "$currSymbol 0" else "$currSymbol ${currentStr}",
+                        style = UrpTextStyles.amountLarge,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            if (existing != null) {
-                Text("Status", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                UrpSegmentedSelector(
-                    options = GoalStatus.entries.map { it to it.displayName },
-                    selected = status,
-                    onSelect = { status = it },
-                    activeColor = accent
-                )
-            }
-
-            Text("Icon", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                GOAL_ICONS.forEach { ic ->
-                    val selected = icon == ic
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) accent.copy(alpha = 0.16f) else colors.surfaceHover)
-                            .then(
-                                if (selected) Modifier.border(1.5.dp, accent, RoundedCornerShape(12.dp))
-                                else Modifier
-                            )
-                            .clickable { icon = ic },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            iconForName(ic),
-                            contentDescription = ic,
-                            tint = if (selected) accent else colors.textSecondary,
-                            modifier = Modifier.size(20.dp)
+            // Unified Goal Name & Note Card
+            UrpBentoCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Goal Name", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (name.isEmpty()) {
+                                    Text("e.g. Emergency Fund, MacBook, Japan Trip", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = colors.cardBorder)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Note (optional)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            maxLines = 2,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (note.isEmpty()) {
+                                    Text("Add optional note...", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
                         )
                     }
                 }
             }
 
-            Text("Color", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // 2-Column Bento Row: Currency & Target Date
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                GOAL_COLORS.forEach { hex ->
-                    val swatch = parseHexColor(hex, colors.primary)
-                    val isSelected = color.equals(hex, ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(swatch)
-                            .then(
-                                if (isSelected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-                                else Modifier
-                            )
-                            .clickable { color = hex },
-                        contentAlignment = Alignment.Center
+                UrpBentoCard(
+                    modifier = Modifier.weight(0.75f),
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    onClick = { showCurrencySheet = true }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isSelected) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Text(currency, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                    }
+                }
+                UrpDatePickerField(
+                    label = "Target Date",
+                    isoDate = deadline,
+                    dateFormat = dateFormat,
+                    optional = true,
+                    onDateSelected = { deadline = it },
+                    modifier = Modifier.weight(1.25f)
+                )
+            }
+
+            if (existing != null) {
+                UrpSegmentedPill(
+                    options = GoalStatus.entries.map { it to it.displayName },
+                    selected = status,
+                    onSelect = { status = it }
+                )
+            }
+
+            // Icon & Color Swatch Card
+            UrpBentoCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Icon & Color", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GOAL_ICONS.forEach { ic ->
+                            val selected = icon == ic
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) accent.copy(alpha = 0.16f) else colors.cardSurfaceSubtle)
+                                    .border(1.dp, if (selected) accent else colors.cardBorder, RoundedCornerShape(12.dp))
+                                    .clickable { icon = ic },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    iconForName(ic),
+                                    contentDescription = ic,
+                                    tint = if (selected) accent else colors.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = colors.cardBorder)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GOAL_COLORS.forEach { hex ->
+                            val swatch = parseHexColor(hex, colors.primary)
+                            val isSelected = color.equals(hex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(swatch)
+                                    .then(
+                                        if (isSelected) Modifier.border(2.dp, colors.invertedSurface, CircleShape)
+                                        else Modifier
+                                    )
+                                    .clickable { color = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                }
+                            }
                         }
                     }
                 }
             }
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note (optional)") },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
         }
 
-        Spacer(Modifier.height(8.dp))
-        val resolvedTarget = evaluateAmountExpression(targetStr)?.toDoubleOrNull() ?: 0.0
-        val resolvedCurrent = (evaluateAmountExpression(currentStr)?.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
-        UrpModalActionBar(
-            saveLabel = if (existing == null) "Create Goal" else "Update Goal",
-            saveEnabled = name.isNotBlank() && resolvedTarget > 0.0,
-            onSave = {
-                if (name.isNotBlank() && resolvedTarget > 0.0) {
-                    onSave(
-                        name.trim(),
-                        resolvedTarget,
-                        resolvedCurrent,
-                        currency.takeIf { it.isNotBlank() },
-                        deadline.takeIf { it.isNotBlank() },
-                        color,
-                        icon,
-                        status,
-                        note.trim().takeIf { it.isNotEmpty() }
-                    )
-                }
-            },
-            onDelete = onDelete
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(if (canSave) colors.invertedSurface else colors.cardSurfaceSubtle)
+                .clickable(enabled = canSave) {
+                    if (name.isNotBlank() && resolvedTarget > 0.0) {
+                        onSave(
+                            name.trim(),
+                            resolvedTarget,
+                            resolvedCurrent,
+                            currency.takeIf { it.isNotBlank() },
+                            deadline.takeIf { it.isNotBlank() },
+                            color,
+                            icon,
+                            status,
+                            note.trim().takeIf { it.isNotEmpty() }
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (existing == null) "Create Goal" else "Update Goal",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (canSave) colors.onInvertedSurface else colors.textMuted
+            )
+        }
+    }
+
+    if (showTargetDialer) {
+        ArithmeticDialerSheet(
+            initialAmount = targetStr,
+            currencyCode = currency,
+            title = "Target Amount",
+            onDismiss = { showTargetDialer = false },
+            onDone = { res ->
+                targetStr = res
+                showTargetDialer = false
+            }
+        )
+    }
+
+    if (showCurrentDialer) {
+        ArithmeticDialerSheet(
+            initialAmount = currentStr,
+            currencyCode = currency,
+            title = "Current Saved",
+            onDismiss = { showCurrentDialer = false },
+            onDone = { res ->
+                currentStr = res
+                showCurrentDialer = false
+            }
+        )
+    }
+
+    if (showCurrencySheet) {
+        UrpPickerSheet(
+            title = "Goal Currency",
+            options = CurrencyManager.SUPPORTED_CURRENCIES.map { PickerOption(it.code, it.code, it.label) },
+            selectedValue = currency,
+            onSelect = { currency = it },
+            onDismiss = { showCurrencySheet = false }
         )
     }
 }

@@ -81,18 +81,25 @@ data class UrpColors(
     val warning: Color,
     val warningSubtle: Color,
     val purple: Color,
-    val accent: Color
+    val accent: Color,
+    // Tactile Neo-Mono tokens
+    val canvas: Color = background,
+    val cardSurface: Color = surface,
+    val cardSurfaceSubtle: Color = surfaceSubtle,
+    val cardBorder: Color = border,
+    val invertedSurface: Color = textPrimary,
+    val onInvertedSurface: Color = background
 )
 
 fun colorsForMode(mode: Int): UrpColors = when (mode) {
     0 -> UrpColors( // Light
         isDark = false,
         background = Color(0xFFECEFF4),
-        surface = Color(0xFFF5F7FA),
-        surfaceHover = Color(0xFFEAEFF6),
-        surfaceSubtle = Color(0xFFE5EAF2),
-        border = Color(0xFFD8E0EC),
-        borderStrong = Color(0xFFC2CDDE),
+        surface = Color(0xFFFFFFFF),
+        surfaceHover = Color(0xFFF1F5F9),
+        surfaceSubtle = Color(0xFFF5F7FA),
+        border = Color(0xFFE2E8F0),
+        borderStrong = Color(0xFFCBD5E1),
         textPrimary = Color(0xFF0F172A),
         textSecondary = Color(0xFF334155),
         textMuted = Color(0xFF64748B),
@@ -108,14 +115,20 @@ fun colorsForMode(mode: Int): UrpColors = when (mode) {
         warning = Color(0xFFF59E0B),
         warningSubtle = Color(0xFFFFFBEB),
         purple = Color(0xFF8B5CF6),
-        accent = Color(0xFF8B5CF6)
+        accent = Color(0xFF8B5CF6),
+        canvas = Color(0xFFECEFF4),
+        cardSurface = Color(0xFFFFFFFF),
+        cardSurfaceSubtle = Color(0xFFF5F7FA),
+        cardBorder = Color(0xFFE2E8F0),
+        invertedSurface = Color(0xFF0F172A),
+        onInvertedSurface = Color(0xFFFFFFFF)
     )
     2 -> UrpColors( // Midnight OLED
         isDark = true,
         background = Color(0xFF000000),
         surface = Color(0xFF0A0A0E),
         surfaceHover = Color(0xFF121218),
-        surfaceSubtle = Color(0xFF15151C),
+        surfaceSubtle = Color(0xFF121218),
         border = Color(0xFF1E1E26),
         borderStrong = Color(0xFF2E2E3A),
         textPrimary = Color(0xFFE2E8F0),
@@ -133,14 +146,20 @@ fun colorsForMode(mode: Int): UrpColors = when (mode) {
         warning = Color(0xFFFBBF24),
         warningSubtle = Color(0xFF301202),
         purple = Color(0xFFA78BFA),
-        accent = Color(0xFFA78BFA)
+        accent = Color(0xFFA78BFA),
+        canvas = Color(0xFF000000),
+        cardSurface = Color(0xFF0A0A0E),
+        cardSurfaceSubtle = Color(0xFF121218),
+        cardBorder = Color(0xFF1E1E26),
+        invertedSurface = Color(0xFFFFFFFF),
+        onInvertedSurface = Color(0xFF000000)
     )
     3 -> UrpColors( // Emerald Forest
         isDark = true,
         background = Color(0xFF06110D),
         surface = Color(0xFF0B1C16),
-        surfaceHover = Color(0xFF10271E),
-        surfaceSubtle = Color(0xFF0F241C),
+        surfaceHover = Color(0xFF10261E),
+        surfaceSubtle = Color(0xFF10261E),
         border = Color(0xFF183B2D),
         borderStrong = Color(0xFF21523E),
         textPrimary = Color(0xFFD1FAE5),
@@ -158,14 +177,20 @@ fun colorsForMode(mode: Int): UrpColors = when (mode) {
         warning = Color(0xFFFBBF24),
         warningSubtle = Color(0xFF2E1903),
         purple = Color(0xFFA78BFA),
-        accent = Color(0xFF34D399)
+        accent = Color(0xFF34D399),
+        canvas = Color(0xFF06110D),
+        cardSurface = Color(0xFF0B1C16),
+        cardSurfaceSubtle = Color(0xFF10261E),
+        cardBorder = Color(0xFF183B2D),
+        invertedSurface = Color(0xFFD1FAE5),
+        onInvertedSurface = Color(0xFF06110D)
     )
     else -> UrpColors( // 1: Dark Obsidian
         isDark = true,
         background = Color(0xFF090B10),
-        surface = Color(0xFF121620),
-        surfaceHover = Color(0xFF181D2A),
-        surfaceSubtle = Color(0xFF171C28),
+        surface = Color(0xFF151921),
+        surfaceHover = Color(0xFF1B212C),
+        surfaceSubtle = Color(0xFF1B212C),
         border = Color(0xFF232938),
         borderStrong = Color(0xFF323A4F),
         textPrimary = Color(0xFFE2E8F0),
@@ -183,7 +208,13 @@ fun colorsForMode(mode: Int): UrpColors = when (mode) {
         warning = Color(0xFFFBBF24),
         warningSubtle = Color(0xFF451A03),
         purple = Color(0xFFA78BFA),
-        accent = Color(0xFFA78BFA)
+        accent = Color(0xFFA78BFA),
+        canvas = Color(0xFF090B10),
+        cardSurface = Color(0xFF151921),
+        cardSurfaceSubtle = Color(0xFF1B212C),
+        cardBorder = Color(0xFF232938),
+        invertedSurface = Color(0xFFF8FAFC),
+        onInvertedSurface = Color(0xFF090B10)
     )
 }
 

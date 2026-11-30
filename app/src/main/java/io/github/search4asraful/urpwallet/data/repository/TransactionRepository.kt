@@ -205,6 +205,11 @@ class TransactionRepository(private val dbHelper: WalletDbHelper) {
             whereClauses.add("t.category_id = ?")
             args.add(it)
         }
+        filter.categoryIds?.takeIf { it.isNotEmpty() }?.let { ids ->
+            val placeholders = ids.joinToString(",") { "?" }
+            whereClauses.add("t.category_id IN ($placeholders)")
+            args.addAll(ids)
+        }
         filter.tagId?.takeIf { it.isNotBlank() }?.let {
             whereClauses.add("t.tag_ids LIKE ?")
             args.add("%\"$it\"%")

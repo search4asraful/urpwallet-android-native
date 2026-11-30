@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -29,9 +30,13 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,18 +69,25 @@ import io.github.search4asraful.urpwallet.data.repository.BillRepository
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.CalendarDateTimeSheet
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.ConfirmPayBillDialog
 import io.github.search4asraful.urpwallet.ui.components.ConfirmSettleOverdueDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerField
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.UrpTimePickerDialog
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -102,34 +115,122 @@ fun BillsScreen(
     var editing by remember { mutableStateOf<BillWithDetails?>(null) }
     var deleting by remember { mutableStateOf<BillWithDetails?>(null) }
     var paying by remember { mutableStateOf<BillWithDetails?>(null) }
+    var activeFilter by remember { mutableStateOf(true) }
     val today = remember { LocalDate.now().toString() }
+    val currentMonthPrefix = remember { YearMonth.now().toString() }
+
+    val activeBills = remember(state.bills) { state.bills.filter { it.bill.isActive } }
+    val upcomingThisMonthTotal = remember(activeBills, state.baseCurrency, currentMonthPrefix, today) {
+        activeBills.filter { item ->
+            item.bill.nextDate.startsWith(currentMonthPrefix) && item.bill.nextDate >= today
+        }.sumOf { item ->
+            val c = item.bill.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: state.baseCurrency
+            CurrencyManager.convertCurrency(item.bill.amount, c, state.baseCurrency)
+        }
+    }
+    val overdueTotal = remember(activeBills, state.baseCurrency, today) {
+        activeBills.filter { item -> item.bill.nextDate < today }
+            .sumOf { item ->
+                val c = item.bill.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: state.baseCurrency
+                CurrencyManager.convertCurrency(item.bill.amount, c, state.baseCurrency)
+            }
+    }
+    val filteredBills = remember(state.bills, activeFilter) {
+        state.bills.filter { it.bill.isActive == activeFilter }
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 2-Column Bento Summary Strip: Upcoming This Month vs Overdue
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Recurring Schedule", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add Bill", fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Text("Upcoming Month", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    UrpAmountText(
+                        amount = upcomingThisMonthTotal,
+                        currency = state.baseCurrency,
+                        style = UrpTextStyles.amountLarge,
+                        color = colors.textPrimary
+                    )
+                }
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    containerColor = if (overdueTotal > 0.0) colors.dangerSubtle else colors.cardSurface,
+                    borderColor = if (overdueTotal > 0.0) colors.danger.copy(alpha = 0.35f) else colors.cardBorder,
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Text(
+                        "Overdue",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (overdueTotal > 0.0) colors.danger else colors.textMuted
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    UrpAmountText(
+                        amount = overdueTotal,
+                        currency = state.baseCurrency,
+                        style = UrpTextStyles.amountLarge,
+                        color = if (overdueTotal > 0.0) colors.danger else colors.textPrimary
+                    )
                 }
             }
         }
 
-        if (state.bills.isEmpty()) {
+        // Active / Inactive Switcher + Add Pill
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UrpSegmentedPill(
+                    options = listOf(true to "Active", false to "Inactive"),
+                    selected = activeFilter,
+                    onSelect = { activeFilter = it },
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.invertedSurface)
+                        .clickable { showAdd = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(16.dp))
+                        Text(
+                            "Add",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onInvertedSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredBills.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                    title = "No recurring bills",
-                    subtitle = "Track rent, subscriptions, utilities, or recurring salary deposits."
+                    title = if (activeFilter) "No active bills" else "No inactive bills",
+                    subtitle = "Track rent, subscriptions, utilities, or recurring salary deposits.",
+                    ctaLabel = "Add Bill",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
-            items(state.bills, key = { it.bill.id }) { item ->
+            items(filteredBills, key = { it.bill.id }) { item ->
                 val b = item.bill
                 val billCurr = b.currency?.takeIf { it.isNotBlank() } ?: item.accountCurrency ?: state.baseCurrency
                 val dueOccurrences = remember(b) {
@@ -139,54 +240,100 @@ fun BillsScreen(
                 val isDueToday = b.isActive && b.nextDate == today
                 val timeLabel = b.nextTime?.takeIf { it.isNotBlank() }?.let { " • ${DateFormatUtils.formatTime12h(it)}" } ?: ""
 
-                UrpCard(onClick = { editing = item }) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                UrpBentoCard(
+                    cornerRadius = 20.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = { editing = item }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     b.name,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = if (b.isActive) colors.textPrimary else colors.textMuted,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                                 when {
-                                    !b.isActive -> StatusPill("Paused", colors.textMuted, colors.surfaceSubtle)
+                                    !b.isActive -> StatusPill("Paused", colors.textMuted, colors.cardSurfaceSubtle)
                                     dueOccurrences.size > 1 -> StatusPill("${dueOccurrences.size} Overdue", colors.danger, colors.dangerSubtle)
                                     isOverdue -> StatusPill("Overdue", colors.danger, colors.dangerSubtle)
                                     isDueToday -> StatusPill("Due Today", colors.warning, colors.warningSubtle)
                                 }
                             }
-                            Text(
-                                "${b.frequency.displayName} • ${item.accountName ?: ""}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(colors.cardSurfaceSubtle)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        b.frequency.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                                if (b.autoRecord) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(colors.primarySubtle)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            "Auto",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = colors.primary
+                                        )
+                                    }
+                                }
+                                Text(
+                                    item.accountName ?: "",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 "Next: ${DateFormatUtils.formatDate(b.nextDate, state.dateFormat)}$timeLabel",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
+                                color = if (isOverdue) colors.danger else colors.textSecondary,
                                 maxLines = 1
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                CurrencyManager.formatCurrency(b.amount, billCurr, state.privacyMode),
+                        Spacer(Modifier.width(10.dp))
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            UrpAmountText(
+                                amount = b.amount,
+                                currency = billCurr,
                                 style = UrpTextStyles.amountMedium,
                                 color = if (b.billType == TransactionType.INCOME) colors.primary else colors.textPrimary
                             )
                             if (b.isActive) {
-                                FilledTonalButton(
-                                    onClick = { paying = item },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    shape = RoundedCornerShape(10.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(if (isOverdue) colors.dangerSubtle else colors.invertedSurface)
+                                        .clickable { paying = item }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        if (dueOccurrences.size > 1) "Settle (${dueOccurrences.size})" else "Pay Now",
-                                        style = MaterialTheme.typography.labelMedium
+                                        text = if (dueOccurrences.size > 1) "Settle (${dueOccurrences.size})" else "Pay Now",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isOverdue) colors.danger else colors.onInvertedSurface
                                     )
                                 }
                             }
@@ -318,67 +465,191 @@ fun BillFormModal(
     var isActive by remember { mutableStateOf(b?.isActive ?: true) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
 
     val colors = LocalUrpColors.current
     val activeAccent = if (billType == TransactionType.INCOME) colors.primary else colors.info
-    val activeBg = if (billType == TransactionType.INCOME) colors.primarySubtle else colors.infoSubtle
     val parsedNextDate = remember(nextDate) {
         runCatching { LocalDate.parse(nextDate, DateTimeFormatter.ISO_LOCAL_DATE) }
             .getOrElse { LocalDate.now() }
     }
+    val canSave = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0 && accountId.isNotBlank()
 
     UrpFullScreenModal(onDismiss = onDismiss) {
-        UrpModalHeader(
-            title = if (existing == null) "New Recurring Bill" else "Edit Recurring Bill",
-            subtitle = "Automate recurring bills & subscriptions",
-            icon = Icons.AutoMirrored.Filled.ReceiptLong,
-            iconTint = activeAccent,
-            iconBg = activeBg,
-            onDismiss = onDismiss
-        )
-        Spacer(Modifier.height(14.dp))
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        // Compact Top Bar: Close X, 2-way UrpSegmentedPill (Expense | Income), Delete Trash (edit mode)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            UrpSegmentedSelector(
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+            }
+
+            UrpSegmentedPill(
                 options = listOf(TransactionType.EXPENSE to "Expense", TransactionType.INCOME to "Income"),
                 selected = billType,
                 onSelect = { billType = it },
-                activeColor = activeAccent
+                modifier = Modifier.weight(1f)
             )
+
+            if (onDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .clickable { onDelete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Spacer(Modifier.size(38.dp))
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             UrpAmountInputCard(
-                label = "Bill Amount",
+                label = if (existing == null) "New Bill Amount" else "Bill Amount",
                 value = amountStr,
                 onValueChange = { amountStr = it },
                 currencySymbol = CurrencyManager.getCurrencySymbol(effectiveCurrency),
                 accentColor = activeAccent
             )
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Bill Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            DropdownSelector(
-                label = "Account",
-                selectedText = selectedAccount?.let { "${it.name} (${it.currency})" } ?: "Select account",
-                options = accounts.map { it.id to "${it.name} (${it.currency})" },
-                onSelect = { newId ->
-                    accountId = newId
-                    val newAccCurr = accounts.firstOrNull { it.id == newId }?.currency ?: baseCurrency
-                    currency = newAccCurr
+
+            // Unified Bill Name & Payee Card
+            UrpBentoCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Bill Name", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (name.isEmpty()) {
+                                    Text("e.g. Netflix, Apartment Rent, Salary", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = colors.cardBorder)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Payee (optional)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = payee,
+                            onValueChange = { payee = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (payee.isEmpty()) {
+                                    Text("e.g. Landlord, ISP", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                    }
                 }
-            )
-            if (showCurrencyField) {
-                DropdownSelector(
-                    label = "Currency",
-                    selectedText = currency,
-                    options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
-                    onSelect = { currency = it }
-                )
             }
-            DropdownSelector(
-                label = "Category",
-                selectedText = categories.firstOrNull { it.id == categoryId }?.name ?: "None",
-                options = listOf("" to "None") + categories.map { it.id to it.name },
-                onSelect = { categoryId = it.ifBlank { null } }
-            )
+
+            // 2-Column Bento Selectors: Account & Category
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showAccountSheet = true }
+                ) {
+                    Text("Account", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            selectedAccount?.name ?: "Select",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showCategorySheet = true }
+                ) {
+                    Text("Category", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            categories.firstOrNull { it.id == categoryId }?.name ?: "None",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
+            if (showCurrencyField) {
+                UrpBentoCard(
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showCurrencySheet = true }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Currency", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(currency, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
 
             Text(
                 "Frequency & Schedule",
@@ -386,23 +657,18 @@ fun BillFormModal(
                 fontWeight = FontWeight.SemiBold,
                 color = colors.textSecondary
             )
-            UrpSegmentedSelector(
+            UrpSegmentedPill(
                 options = BillFrequency.entries.map { it to it.displayName },
                 selected = freq,
-                onSelect = { freq = it },
-                activeColor = activeAccent
+                onSelect = { freq = it }
             )
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = colors.surfaceSubtle,
-                border = BorderStroke(1.dp, colors.border),
-                modifier = Modifier.fillMaxWidth()
+            UrpBentoCard(
+                cornerRadius = 20.dp,
+                containerColor = colors.cardSurfaceSubtle,
+                contentPadding = PaddingValues(14.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (freq) {
                         BillFrequency.DAILY -> {
                             Text(
@@ -411,12 +677,17 @@ fun BillFormModal(
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary
                             )
-                            OutlinedButton(
-                                onClick = { showTimePicker = true },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(50.dp)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.cardSurface)
+                                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { showTimePicker = true }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp), tint = activeAccent)
+                                Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.textPrimary)
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     DateFormatUtils.formatTime12h(nextTime),
@@ -425,7 +696,7 @@ fun BillFormModal(
                                     color = colors.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Text("Change", style = MaterialTheme.typography.labelSmall, color = activeAccent)
+                                Text("Change", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.primary)
                             }
                             Row(
                                 modifier = Modifier
@@ -441,7 +712,7 @@ fun BillFormModal(
                                     DateFormatUtils.formatDate(nextDate, dateFormat),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = activeAccent
+                                    color = colors.textPrimary
                                 )
                             }
                         }
@@ -460,7 +731,7 @@ fun BillFormModal(
                                 )
                                 ScheduleTimePill(
                                     time24 = nextTime,
-                                    accent = activeAccent,
+                                    accent = colors.textPrimary,
                                     onClick = { showTimePicker = true }
                                 )
                             }
@@ -476,10 +747,10 @@ fun BillFormModal(
                                             .weight(1f)
                                             .height(38.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSelected) activeAccent else colors.surface)
+                                            .background(if (isSelected) colors.invertedSurface else colors.cardSurface)
                                             .border(
                                                 1.dp,
-                                                if (isSelected) activeAccent else colors.border,
+                                                if (isSelected) colors.invertedSurface else colors.cardBorder,
                                                 RoundedCornerShape(10.dp)
                                             )
                                             .clickable {
@@ -493,7 +764,7 @@ fun BillFormModal(
                                             text = day.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
+                                            color = if (isSelected) colors.onInvertedSurface else colors.textPrimary,
                                             maxLines = 1
                                         )
                                     }
@@ -513,7 +784,7 @@ fun BillFormModal(
                                     DateFormatUtils.formatDate(nextDate, dateFormat),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = activeAccent
+                                    color = colors.textPrimary
                                 )
                             }
                         }
@@ -532,13 +803,13 @@ fun BillFormModal(
                                 )
                                 ScheduleTimePill(
                                     time24 = nextTime,
-                                    accent = activeAccent,
+                                    accent = colors.textPrimary,
                                     onClick = { showTimePicker = true }
                                 )
                             }
                             InlineMonthlyCalendar(
                                 selectedDate = parsedNextDate,
-                                accentColor = activeAccent,
+                                accentColor = colors.invertedSurface,
                                 onSelectDate = { picked ->
                                     nextDate = picked.format(DateTimeFormatter.ISO_LOCAL_DATE)
                                 }
@@ -559,16 +830,16 @@ fun BillFormModal(
                                 )
                                 ScheduleTimePill(
                                     time24 = nextTime,
-                                    accent = activeAccent,
+                                    accent = colors.textPrimary,
                                     onClick = { showTimePicker = true }
                                 )
                             }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.surface)
-                                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.cardSurface)
+                                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
@@ -587,7 +858,7 @@ fun BillFormModal(
                                         parsedNextDate.year.toString(),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = activeAccent
+                                        color = colors.textPrimary
                                     )
                                 }
                                 IconButton(
@@ -611,50 +882,108 @@ fun BillFormModal(
                 }
             }
 
-            OutlinedTextField(value = payee, onValueChange = { payee = it }, label = { Text("Payee (optional)") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Auto-record when due")
-                Switch(checked = autoRecord, onCheckedChange = { autoRecord = it })
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Active")
-                Switch(checked = isActive, onCheckedChange = { isActive = it })
-            }
-
-            Spacer(Modifier.height(8.dp))
-        }
-        UrpModalActionBar(
-            saveLabel = if (existing == null) "Create Bill" else "Update Bill",
-            saveEnabled = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0 && accountId.isNotBlank(),
-            onSave = {
-                val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                if (name.isNotBlank() && amt > 0.0 && accountId.isNotBlank()) {
-                    onSave(name.trim(), amt, effectiveCurrency, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, nextTime, autoRecord, isActive)
+            // Auto-record & Active Toggles Card
+            UrpBentoCard(cornerRadius = 18.dp, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Auto-record when due", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Switch(checked = autoRecord, onCheckedChange = { autoRecord = it })
                 }
+                HorizontalDivider(color = colors.cardBorder)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Active", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                    Switch(checked = isActive, onCheckedChange = { isActive = it })
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(if (canSave) colors.invertedSurface else colors.cardSurfaceSubtle)
+                .clickable(enabled = canSave) {
+                    val amt = amountStr.toDoubleOrNull() ?: return@clickable
+                    if (name.isNotBlank() && amt > 0.0 && accountId.isNotBlank()) {
+                        onSave(name.trim(), amt, effectiveCurrency, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, nextTime, autoRecord, isActive)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (existing == null) "Create Bill" else "Update Bill",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (canSave) colors.onInvertedSurface else colors.textMuted
+            )
+        }
+    }
+
+    if (showAccountSheet) {
+        UrpPickerSheet(
+            title = "Select Account",
+            options = accounts.map { PickerOption(it.id, it.name, "${it.accountType.displayName} • ${it.currency}") },
+            selectedValue = accountId,
+            onSelect = { newId ->
+                accountId = newId
+                currency = accounts.firstOrNull { it.id == newId }?.currency ?: baseCurrency
             },
-            onDelete = onDelete
+            onDismiss = { showAccountSheet = false }
+        )
+    }
+
+    if (showCategorySheet) {
+        UrpPickerSheet(
+            title = "Select Category",
+            options = listOf(PickerOption<String?>(null, "None")) +
+                categories.map { PickerOption<String?>(it.id, it.name) },
+            selectedValue = categoryId,
+            onSelect = { categoryId = it },
+            onDismiss = { showCategorySheet = false }
+        )
+    }
+
+    if (showCurrencySheet) {
+        UrpPickerSheet(
+            title = "Bill Currency",
+            options = CurrencyManager.SUPPORTED_CURRENCIES.map { PickerOption(it.code, it.code, it.label) },
+            selectedValue = currency,
+            onSelect = { currency = it },
+            onDismiss = { showCurrencySheet = false }
         )
     }
 
     if (showTimePicker) {
-        UrpTimePickerDialog(
-            initialTime = nextTime,
+        CalendarDateTimeSheet(
+            initialIsoDate = nextDate,
+            initialTime24 = nextTime,
+            showTimePicker = true,
             onDismiss = { showTimePicker = false },
-            onConfirm = { picked ->
-                nextTime = picked
+            onApply = { pickedDate, pickedTime ->
+                nextDate = pickedDate
+                nextTime = pickedTime
                 showTimePicker = false
             }
         )
     }
 
     if (showDatePicker) {
-        UrpDatePickerDialog(
+        CalendarDateTimeSheet(
             initialIsoDate = nextDate,
-            dateFormat = dateFormat,
+            initialTime24 = nextTime,
+            showTimePicker = false,
             onDismiss = { showDatePicker = false },
-            onConfirm = { picked ->
-                nextDate = picked
+            onApply = { pickedDate, _ ->
+                nextDate = pickedDate
                 showDatePicker = false
             }
         )

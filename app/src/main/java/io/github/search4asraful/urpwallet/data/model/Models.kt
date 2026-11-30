@@ -273,6 +273,7 @@ data class TransactionFilter(
     val txType: TransactionType? = null,
     val accountId: String? = null,
     val categoryId: String? = null,
+    val categoryIds: List<String>? = null,
     val tagId: String? = null,
     val startDate: String? = null,
     val endDate: String? = null,

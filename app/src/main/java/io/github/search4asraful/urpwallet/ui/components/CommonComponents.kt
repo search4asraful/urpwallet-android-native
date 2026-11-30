@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.ArrowOutward
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CalendarToday
@@ -90,8 +91,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
+import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.TextStyle as ComposeTextStyle
+import androidx.compose.ui.unit.Dp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -157,35 +162,88 @@ fun iconForName(name: String?): ImageVector = when (name) {
     else -> Icons.Default.AttachMoney
 }
 
+val LocalPrivacyMode = compositionLocalOf { false }
+
 @Composable
-fun UrpCard(
+fun UrpAmountText(
+    amount: Double,
+    currency: String,
     modifier: Modifier = Modifier,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(16.dp),
+    style: ComposeTextStyle = UrpTextStyles.amountMedium,
+    color: Color = LocalUrpColors.current.textPrimary,
+    prefix: String = "",
+    suffix: String = "",
+    privacyMode: Boolean = LocalPrivacyMode.current,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null
+) {
+    val formatted = CurrencyManager.formatCurrency(amount, currency, privacyMode)
+    val display = if (privacyMode) formatted else "$prefix$formatted$suffix"
+    Text(
+        text = display,
+        modifier = modifier,
+        style = style.copy(fontFeatureSettings = "tnum"),
+        color = color,
+        maxLines = maxLines,
+        overflow = overflow,
+        textAlign = textAlign
+    )
+}
+
+@Composable
+fun UrpBentoCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 18.dp,
+    subtleGradient: Boolean = false,
+    containerColor: Color? = null,
+    borderColor: Color? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalUrpColors.current
-    val shape = RoundedCornerShape(18.dp)
-    if (onClick != null) {
-        Card(
-            onClick = onClick,
-            modifier = modifier,
-            shape = shape,
-            colors = CardDefaults.cardColors(containerColor = colors.surface),
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
-        }
-    } else {
-        Card(
-            modifier = modifier,
-            shape = shape,
-            colors = CardDefaults.cardColors(containerColor = colors.surface),
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
-        }
-    }
+    val shape = RoundedCornerShape(cornerRadius)
+    val bgColor = containerColor ?: colors.cardSurface
+    val borderCol = borderColor ?: colors.cardBorder
+
+    val baseModifier = modifier
+        .clip(shape)
+        .then(
+            if (subtleGradient) {
+                Modifier.background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            bgColor,
+                            colors.cardSurfaceSubtle
+                        )
+                    )
+                )
+            } else {
+                Modifier.background(bgColor)
+            }
+        )
+        .border(1.dp, borderCol, shape)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .padding(contentPadding)
+
+    Column(modifier = baseModifier, content = content)
+}
+
+@Composable
+fun UrpCard(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    UrpBentoCard(
+        modifier = modifier,
+        cornerRadius = 18.dp,
+        contentPadding = contentPadding,
+        onClick = onClick,
+        content = content
+    )
 }
 
 @Composable
@@ -194,11 +252,11 @@ fun UrpHeroCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = LocalUrpColors.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
     val gradient = Brush.linearGradient(
         colors = listOf(
-            colors.surface,
-            colors.primarySubtle.copy(alpha = if (colors.isDark) 0.55f else 0.7f)
+            colors.cardSurface,
+            colors.cardSurfaceSubtle
         )
     )
     Box(
@@ -206,11 +264,207 @@ fun UrpHeroCard(
             .fillMaxWidth()
             .clip(shape)
             .background(gradient)
-            .border(1.dp, colors.primary.copy(alpha = 0.25f), shape)
+            .border(1.dp, colors.cardBorder, shape)
             .padding(20.dp)
     ) {
         Column(content = content)
     }
+}
+
+@Composable
+fun <T> UrpSegmentedPill(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    activeContainerColor: Color? = null,
+    activeContentColor: Color? = null
+) {
+    val colors = LocalUrpColors.current
+    val activeBg = activeContainerColor ?: colors.invertedSurface
+    val activeFg = activeContentColor ?: colors.onInvertedSurface
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CircleShape)
+            .background(colors.cardSurfaceSubtle)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (item, label) ->
+            val isSelected = item == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (isSelected) activeBg else Color.Transparent)
+                    .clickable { onSelect(item) }
+                    .padding(vertical = 8.dp, horizontal = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) activeFg else colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun UrpSectionHeader(
+    title: String,
+    actionLabel: String? = null,
+    showArrowButton: Boolean = false,
+    onAction: (() -> Unit)? = null
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary
+        )
+        if (onAction != null) {
+            if (showArrowButton) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardSurfaceSubtle)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable { onAction() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Default.ArrowOutward,
+                        contentDescription = actionLabel ?: "See all",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            } else if (actionLabel != null) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textSecondary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onAction() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun UrpEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    ctaLabel: String? = null,
+    onCtaClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalUrpColors.current
+    UrpBentoCard(modifier = modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(22.dp))
+            }
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                textAlign = TextAlign.Center
+            )
+            if (ctaLabel != null && onCtaClick != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(CircleShape)
+                        .background(colors.invertedSurface)
+                        .clickable { onCtaClick() }
+                        .padding(horizontal = 18.dp, vertical = 9.dp)
+                ) {
+                    Text(
+                        ctaLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onInvertedSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UrpDeleteDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Delete",
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        shape = RoundedCornerShape(24.dp),
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(colors.dangerSubtle),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Warning, contentDescription = null, tint = colors.danger, modifier = Modifier.size(22.dp))
+            }
+        },
+        title = { Text(title, fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+        text = { Text(message, color = colors.textSecondary, textAlign = TextAlign.Center) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.dangerSubtle,
+                    contentColor = colors.danger
+                )
+            ) { Text(confirmLabel, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
+        }
+    )
 }
 
 @Composable
@@ -222,7 +476,7 @@ fun StatusPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(backgroundColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
@@ -242,24 +496,7 @@ fun SectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    val colors = LocalUrpColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.textPrimary
-        )
-        if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
-                Text(actionLabel, color = colors.primary, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
+    UrpSectionHeader(title = title, actionLabel = actionLabel, onAction = onAction)
 }
 
 @Composable
@@ -268,31 +505,7 @@ fun EmptyStateCard(
     title: String,
     subtitle: String
 ) {
-    val colors = LocalUrpColors.current
-    UrpCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(colors.surfaceSubtle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(24.dp))
-            }
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textMuted,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
+    UrpEmptyState(icon = icon, title = title, subtitle = subtitle)
 }
 
 @Composable
@@ -331,34 +544,11 @@ fun ConfirmDeleteDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val colors = LocalUrpColors.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(22.dp),
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.dangerSubtle),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Warning, contentDescription = null, tint = colors.danger, modifier = Modifier.size(22.dp))
-            }
-        },
-        title = { Text(title, fontWeight = FontWeight.Bold, color = colors.textPrimary) },
-        text = { Text(message, color = colors.textSecondary, textAlign = TextAlign.Center) },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.danger)
-            ) { Text("Delete", fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
-        }
+    UrpDeleteDialog(
+        title = title,
+        message = message,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss
     )
 }
 
@@ -375,8 +565,8 @@ fun ConfirmPayBillDialog(
     val schedulePart = if (!scheduleLabel.isNullOrBlank()) " ($scheduleLabel)" else ""
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(22.dp),
+        containerColor = colors.cardSurface,
+        shape = RoundedCornerShape(24.dp),
         icon = {
             Box(
                 modifier = Modifier
@@ -399,9 +589,12 @@ fun ConfirmPayBillDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-            ) { Text("Pay Now", fontWeight = FontWeight.SemiBold) }
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.invertedSurface,
+                    contentColor = colors.onInvertedSurface
+                )
+            ) { Text("Pay Now", fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
@@ -426,8 +619,8 @@ fun ConfirmSettleOverdueDialog(
     val timeSuffix = scheduleTime?.takeIf { it.isNotBlank() }?.let { " • ${DateFormatUtils.formatTime12h(it)}" } ?: ""
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = colors.surface,
-        shape = RoundedCornerShape(22.dp),
+        containerColor = colors.cardSurface,
+        shape = RoundedCornerShape(24.dp),
         icon = {
             Box(
                 modifier = Modifier
@@ -461,9 +654,9 @@ fun ConfirmSettleOverdueDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 168.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surfaceSubtle)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(colors.cardSurfaceSubtle)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -486,9 +679,12 @@ fun ConfirmSettleOverdueDialog(
         confirmButton = {
             Button(
                 onClick = onSettleAll,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-            ) { Text("Settle All (${dueDates.size})", fontWeight = FontWeight.SemiBold) }
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.invertedSurface,
+                    contentColor = colors.onInvertedSurface
+                )
+            ) { Text("Settle All (${dueDates.size})", fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel", color = colors.textMuted) }
@@ -525,7 +721,7 @@ fun UrpModalHost(content: @Composable () -> Unit) {
                     }
                     Surface(
                         modifier = Modifier.fillMaxSize(),
-                        color = colors.surface
+                        color = colors.canvas
                     ) {
                         Column(
                             modifier = Modifier
@@ -645,13 +841,16 @@ fun UrpModalHeader(
                     }
                 }
             }
-            IconButton(
-                onClick = onDismiss,
+            Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(38.dp)
                     .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textMuted, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -965,28 +1164,32 @@ fun UrpAmountInputCard(
     val tint = accentColor ?: colors.primary
     var showDialerModal by remember { mutableStateOf(false) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
-            .then(
-                if (!inlineDialer) Modifier.clickable { showDialerModal = true } else Modifier
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+    UrpBentoCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        subtleGradient = true,
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        onClick = if (!inlineDialer) ({ showDialerModal = true }) else null
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.textMuted)
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.textMuted)
             if (!inlineDialer) {
-                Text("Tap to dial", style = MaterialTheme.typography.labelSmall, color = tint)
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.cardSurfaceSubtle)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text("Dialer", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = colors.textSecondary)
+                }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (currencySymbol.isNotBlank()) {
                 Text(currencySymbol, style = UrpTextStyles.amountLarge, color = tint)
@@ -994,7 +1197,7 @@ fun UrpAmountInputCard(
             Text(
                 text = value.ifEmpty { "0.00" },
                 style = UrpTextStyles.amountHero,
-                color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary,
+                color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.45f) else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1002,93 +1205,17 @@ fun UrpAmountInputCard(
     }
 
     if (!inlineDialer && showDialerModal) {
-        var draft by remember(value) { mutableStateOf(value) }
-        Dialog(onDismissRequest = { showDialerModal = false }) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = colors.surface,
-                tonalElevation = 0.dp,
-                border = BorderStroke(1.dp, colors.border),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary
-                        )
-                        IconButton(
-                            onClick = { showDialerModal = false },
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = colors.textMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(colors.surfaceSubtle)
-                            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (currencySymbol.isNotBlank()) {
-                                Text(currencySymbol, style = UrpTextStyles.amountLarge, color = tint)
-                            }
-                            Text(
-                                text = draft.ifEmpty { "0.00" },
-                                style = UrpTextStyles.amountHero,
-                                color = if (draft.isEmpty()) colors.textMuted.copy(alpha = 0.4f) else colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    UrpAmountDialer(
-                        amountText = draft,
-                        allowNegative = allowNegative,
-                        onAmountChange = { draft = it }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Button(
-                        onClick = {
-                            val finalValue = evaluateAmountExpression(draft, allowNegative = allowNegative) ?: draft
-                            onValueChange(finalValue)
-                            showDialerModal = false
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(46.dp)
-                    ) {
-                        Text("Done", fontWeight = FontWeight.Bold)
-                    }
-                }
+        ArithmeticDialerSheet(
+            initialAmount = value,
+            currencyCode = currencySymbol,
+            title = label,
+            allowNegative = allowNegative,
+            onDismiss = { showDialerModal = false },
+            onDone = { res ->
+                onValueChange(res)
+                showDialerModal = false
             }
-        }
+        )
     }
 }
 
@@ -1099,37 +1226,13 @@ fun <T> UrpSegmentedSelector(
     onSelect: (T) -> Unit,
     activeColor: Color? = null
 ) {
-    val colors = LocalUrpColors.current
-    val pillColor = activeColor ?: colors.primary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        options.forEach { (item, label) ->
-            val isSelected = item == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) pillColor else Color.Transparent)
-                    .clickable { onSelect(item) }
-                    .padding(vertical = 9.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = if (isSelected) Color(0xFFF1F5F9) else colors.textSecondary
-                )
-            }
-        }
-    }
+    UrpSegmentedPill(
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        activeContainerColor = activeColor,
+        activeContentColor = if (activeColor != null) Color(0xFFFFFFFF) else null
+    )
 }
 
 @Composable
@@ -1141,7 +1244,7 @@ fun UrpModalActionBar(
 ) {
     val colors = LocalUrpColors.current
     Column(modifier = Modifier.fillMaxWidth()) {
-        HorizontalDivider(color = colors.border)
+        HorizontalDivider(color = colors.cardBorder)
         Spacer(Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1149,25 +1252,36 @@ fun UrpModalActionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (onDelete != null) {
-                OutlinedButton(
-                    onClick = onDelete,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, colors.danger.copy(alpha = 0.45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                    modifier = Modifier.height(50.dp)
+                Box(
+                    modifier = Modifier
+                        .height(50.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .clickable { onDelete() }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Delete", fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(18.dp))
+                        Text("Delete", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.danger)
+                    }
                 }
             }
-            Button(
-                onClick = onSave,
-                enabled = saveEnabled,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f).height(50.dp)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(50.dp)
+                    .clip(CircleShape)
+                    .background(if (saveEnabled) colors.invertedSurface else colors.cardSurfaceSubtle)
+                    .clickable(enabled = saveEnabled) { onSave() },
+                contentAlignment = Alignment.Center
             ) {
-                Text(saveLabel, fontWeight = FontWeight.Bold)
+                Text(
+                    saveLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (saveEnabled) colors.onInvertedSurface else colors.textMuted
+                )
             }
         }
     }
@@ -1200,7 +1314,7 @@ fun UrpPinDialer(
     ) {
         // PIN Dots Indicator
         Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             for (i in 0 until maxLength) {
@@ -1209,17 +1323,17 @@ fun UrpPinDialer(
                     modifier = Modifier
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(if (filled) colors.primary else colors.surfaceSubtle)
+                        .background(if (filled) colors.invertedSurface else colors.cardSurfaceSubtle)
                         .border(
                             width = 1.5.dp,
-                            color = if (filled) colors.primary else colors.borderStrong,
+                            color = if (filled) colors.invertedSurface else colors.cardBorder,
                             shape = CircleShape
                         )
                 )
             }
         }
 
-        // 3x4 Numeric Keypad
+        // 3x4 Tactile Matte Numeric Keypad
         val rows = listOf(
             listOf("1", "2", "3"),
             listOf("4", "5", "6"),
@@ -1227,7 +1341,7 @@ fun UrpPinDialer(
         )
         Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             rows.forEach { rowDigits ->
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     rowDigits.forEach { digit ->
                         DialerKeyButton(
                             label = digit,
@@ -1237,24 +1351,32 @@ fun UrpPinDialer(
                     }
                 }
             }
-            // Bottom row: Biometric (or Clear), 0, Backspace
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Bottom row: Backspace (or Clear), 0, Biometric (or Backspace)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onBiometricClick != null) {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(colors.primarySubtle)
-                            .clickable(enabled = enabled) { onBiometricClick() },
+                            .size(width = 76.dp, height = 60.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+                            .clickable(enabled = enabled && pin.isNotEmpty()) {
+                                if (pin.isNotEmpty()) onPinChange(pin.dropLast(1))
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Fingerprint, contentDescription = "Biometrics", tint = colors.primary, modifier = Modifier.size(26.dp))
+                        Icon(
+                            Icons.AutoMirrored.Filled.Backspace,
+                            contentDescription = "Backspace",
+                            tint = if (pin.isNotEmpty()) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
+                            .size(width = 76.dp, height = 60.dp)
+                            .clip(RoundedCornerShape(20.dp))
                             .clickable(enabled = enabled && pin.isNotEmpty()) { onPinChange("") },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1272,22 +1394,37 @@ fun UrpPinDialer(
                     onClick = { handleDigit("0") }
                 )
 
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceSubtle)
-                        .clickable(enabled = enabled && pin.isNotEmpty()) {
-                            if (pin.isNotEmpty()) onPinChange(pin.dropLast(1))
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Backspace,
-                        contentDescription = "Backspace",
-                        tint = if (pin.isNotEmpty()) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
-                        modifier = Modifier.size(22.dp)
-                    )
+                if (onBiometricClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 76.dp, height = 60.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.primarySubtle)
+                            .border(1.dp, colors.primary.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
+                            .clickable(enabled = enabled) { onBiometricClick() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Fingerprint, contentDescription = "Biometrics", tint = colors.primary, modifier = Modifier.size(24.dp))
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 76.dp, height = 60.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
+                            .clickable(enabled = enabled && pin.isNotEmpty()) {
+                                if (pin.isNotEmpty()) onPinChange(pin.dropLast(1))
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Backspace,
+                            contentDescription = "Backspace",
+                            tint = if (pin.isNotEmpty()) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1303,10 +1440,10 @@ private fun DialerKeyButton(
     val colors = LocalUrpColors.current
     Box(
         modifier = Modifier
-            .size(64.dp)
-            .clip(CircleShape)
-            .background(colors.surfaceSubtle)
-            .border(1.dp, colors.border, CircleShape)
+            .size(width = 76.dp, height = 60.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(colors.cardSurfaceSubtle)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(20.dp))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center
     ) {
@@ -1331,31 +1468,43 @@ fun PinLockOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(colors.canvas)
+            .systemBarsPadding()
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Box(
                 modifier = Modifier
-                    .size(60.dp)
-                    .clip(CircleShape)
-                    .background(colors.primarySubtle),
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.invertedSurface),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Lock, contentDescription = null, tint = colors.primary, modifier = Modifier.size(28.dp))
+                Icon(Icons.Default.Lock, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(28.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("UrpWallet Locked", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                Text("Enter your master PIN to continue", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                Text("UrpWallet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(
+                    if (lockoutRemainingSec > 0) "Locked • Try again in ${lockoutRemainingSec}s" else "Enter Master PIN",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (lockoutRemainingSec > 0) colors.danger else colors.textMuted
+                )
             }
 
-            if (pinError != null) {
-                Text(pinError, color = colors.danger, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            if (pinError != null && lockoutRemainingSec == 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Text(pinError, color = colors.danger, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+                }
             }
 
             UrpPinDialer(
@@ -1390,17 +1539,25 @@ fun UrpDatePickerField(
         DateFormatUtils.formatDate(isoDate, dateFormat)
     }
 
-    OutlinedButton(
-        onClick = { showPicker = true },
-        shape = RoundedCornerShape(14.dp),
-        modifier = modifier.height(52.dp)
+    Row(
+        modifier = modifier
+            .height(50.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.cardSurface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+            .clickable { showPicker = true }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.primary)
-        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.textMuted)
+        Spacer(Modifier.width(8.dp))
         Text(
             displayText,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
             color = if (isoDate.isBlank()) colors.textMuted else colors.textPrimary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
         if (optional && isoDate.isNotBlank()) {
@@ -1414,11 +1571,12 @@ fun UrpDatePickerField(
     }
 
     if (showPicker) {
-        UrpDatePickerDialog(
+        CalendarDateTimeSheet(
             initialIsoDate = isoDate,
-            dateFormat = dateFormat,
+            initialTime24 = "12:00",
+            showTimePicker = false,
             onDismiss = { showPicker = false },
-            onConfirm = { picked ->
+            onApply = { picked, _ ->
                 onDateSelected(picked)
                 showPicker = false
             }
@@ -1539,10 +1697,10 @@ private fun UrpCalendarDialogBody(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = colors.cardSurface,
             tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1670,7 +1828,7 @@ private fun UrpCalendarDialogBody(
                                                     .size(32.dp)
                                                     .clip(CircleShape)
                                                     .background(
-                                                        if (isStart || isEnd) colors.primary else Color.Transparent
+                                                        if (isStart || isEnd) colors.invertedSurface else Color.Transparent
                                                     )
                                                     .then(
                                                         if (isToday && !isStart && !isEnd) {
@@ -1686,7 +1844,7 @@ private fun UrpCalendarDialogBody(
                                                     fontSize = 12.sp,
                                                     fontWeight = if (isStart || isEnd || isToday) FontWeight.Bold else FontWeight.Medium,
                                                     color = when {
-                                                        isStart || isEnd -> onPrimary
+                                                        isStart || isEnd -> colors.onInvertedSurface
                                                         isInRange -> colors.primary
                                                         else -> colors.textPrimary
                                                     }
@@ -1716,12 +1874,18 @@ private fun UrpCalendarDialogBody(
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onDismiss) {
-                            Text("Cancel", color = colors.textSecondary)
+                            Text("Cancel", color = colors.textMuted)
                         }
-                        TextButton(onClick = onConfirm) {
-                            Text("OK", color = colors.primary, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.invertedSurface)
+                                .clickable { onConfirm() }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text("Apply", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
                         }
                     }
                 }
@@ -1751,10 +1915,10 @@ fun UrpTimePickerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surface,
+            shape = RoundedCornerShape(24.dp),
+            color = colors.cardSurface,
             tonalElevation = 0.dp,
-            border = BorderStroke(1.dp, colors.border),
+            border = BorderStroke(1.dp, colors.cardBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

@@ -22,12 +22,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -44,22 +46,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.search4asraful.urpwallet.data.model.CreateTagInput
 import io.github.search4asraful.urpwallet.data.model.Tag
 import io.github.search4asraful.urpwallet.data.model.TagStatus
+import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.UpdateTagInput
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -76,7 +83,8 @@ fun TagsScreen(
     state: WalletUiState,
     onCreateTag: (CreateTagInput) -> Unit,
     onUpdateTag: (String, UpdateTagInput) -> Unit,
-    onDeleteTag: (String) -> Unit
+    onDeleteTag: (String) -> Unit,
+    onDrillDownToLedger: (TransactionFilter) -> Unit = {}
 ) {
     val colors = LocalUrpColors.current
     var filterStatus by remember { mutableStateOf<TagStatus?>(null) }
@@ -94,19 +102,25 @@ fun TagsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            UrpHeroCard {
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(18.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Transaction Tags", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Transaction Tags", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)
                         Text(
                             "${state.tagCounts.size} Tags",
                             style = UrpTextStyles.amountHero,
@@ -118,99 +132,104 @@ fun TagsScreen(
                             color = colors.textMuted
                         )
                     }
-                    Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("New", fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.invertedSurface)
+                            .clickable { showAdd = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(16.dp))
+                            Text("New", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
+                        }
                     }
                 }
             }
         }
 
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search tags...") },
-                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear search", tint = colors.textMuted)
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val options = listOf<Pair<TagStatus?, String>>(
+                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text("Search tags...", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Clear search",
+                            tint = colors.textMuted,
+                            modifier = Modifier.size(18.dp).clickable { searchQuery = "" }
+                        )
+                    }
+                }
+
+                UrpSegmentedPill(
+                    options = listOf<Pair<TagStatus?, String>>(
                         null to "All",
                         TagStatus.ACTIVE to "Active",
                         TagStatus.ARCHIVED to "Archived"
-                    )
-                    options.forEach { (statusVal, label) ->
-                        val selected = filterStatus == statusVal
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (selected) colors.primarySubtle else colors.surface)
-                                .border(
-                                    1.dp,
-                                    if (selected) colors.primary.copy(alpha = 0.45f) else colors.border,
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { filterStatus = statusVal },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) colors.primary else colors.textSecondary
-                            )
-                        }
-                    }
-                }
+                    ),
+                    selected = filterStatus,
+                    onSelect = { filterStatus = it }
+                )
             }
         }
 
         if (displayed.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.AutoMirrored.Filled.Label,
                     title = "No tags found",
-                    subtitle = "Create tags to label and group transactions across categories."
+                    subtitle = "Create tags to label and group transactions across categories.",
+                    ctaLabel = "New Tag",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
             items(displayed, key = { it.first.id }) { (tag, txCount) ->
                 val tagColor = parseHexColor(tag.color, colors.primary)
-                UrpCard(onClick = { editing = tag to txCount }) {
+                UrpBentoCard(
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { onDrillDownToLedger(TransactionFilter(tagId = tag.id)) }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(tagColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
+                                .clip(CircleShape)
+                                .background(tagColor.copy(alpha = 0.14f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Label,
-                                contentDescription = null,
-                                tint = tagColor,
-                                modifier = Modifier.size(20.dp)
+                            Text(
+                                "#${tag.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = tagColor
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -220,31 +239,35 @@ fun TagsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    tag.name,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    "$txCount txns",
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = colors.textPrimary,
+                                    color = colors.textPrimary
+                                )
+                                if (tag.status == TagStatus.ARCHIVED) {
+                                    StatusPill("Archived", colors.textMuted, colors.cardSurfaceSubtle)
+                                }
+                            }
+                            tag.note?.takeIf { it.isNotBlank() }?.let { note ->
+                                Text(
+                                    note,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                if (tag.status == TagStatus.ARCHIVED) {
-                                    StatusPill("Archived", colors.textMuted, colors.surfaceHover)
-                                }
                             }
-                            Text(
-                                tag.note?.takeIf { it.isNotBlank() } ?: "Tap to edit color or note",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        StatusPill(
-                            text = "$txCount txns",
-                            textColor = tagColor,
-                            backgroundColor = tagColor.copy(alpha = 0.14f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .clickable { editing = tag to txCount },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Edit tag", tint = colors.textMuted, modifier = Modifier.size(15.dp))
+                        }
                     }
                 }
             }

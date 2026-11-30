@@ -1,6 +1,10 @@
 package io.github.search4asraful.urpwallet.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,16 +18,23 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -37,8 +48,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.search4asraful.urpwallet.data.model.Account
 import io.github.search4asraful.urpwallet.data.model.CreateDebtInput
@@ -49,20 +63,29 @@ import io.github.search4asraful.urpwallet.data.model.UpdateDebtInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.ArithmeticDialerSheet
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountDialer
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerField
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpProgressBar
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
+
+private enum class DebtFilterMode { ALL, OWED_TO_ME, I_OWE, SETTLED }
 
 @Composable
 fun DebtsScreen(
@@ -73,13 +96,20 @@ fun DebtsScreen(
     onRecordPayment: (String, Double, String?) -> Unit
 ) {
     val colors = LocalUrpColors.current
-    var filterType by remember { mutableStateOf<DebtType?>(null) }
+    var filterMode by remember { mutableStateOf(DebtFilterMode.ALL) }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Debt?>(null) }
     var repaying by remember { mutableStateOf<Debt?>(null) }
     var deleting by remember { mutableStateOf<Debt?>(null) }
 
-    val displayed = state.debts.filter { filterType == null || it.debtType == filterType }
+    val displayed = remember(state.debts, filterMode) {
+        when (filterMode) {
+            DebtFilterMode.ALL -> state.debts
+            DebtFilterMode.OWED_TO_ME -> state.debts.filter { it.debtType == DebtType.LOAN_OWED_TO_ME && it.status == DebtStatus.ACTIVE }
+            DebtFilterMode.I_OWE -> state.debts.filter { it.debtType == DebtType.DEBT_I_OWE && it.status == DebtStatus.ACTIVE }
+            DebtFilterMode.SETTLED -> state.debts.filter { it.status == DebtStatus.SETTLED }
+        }
+    }
     val owedToMe = state.debts.filter { it.debtType == DebtType.LOAN_OWED_TO_ME && it.status == DebtStatus.ACTIVE }
         .sumOf { d ->
             val rem = (d.amount - d.settledAmount).coerceAtLeast(0.0)
@@ -94,26 +124,43 @@ fun DebtsScreen(
         }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 2-Column Summary Bento
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                UrpCard(modifier = Modifier.weight(1f)) {
-                    Text("Owed to You", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        CurrencyManager.formatCurrency(owedToMe, state.baseCurrency, state.privacyMode),
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    containerColor = colors.primarySubtle.copy(alpha = if (colors.isDark) 0.5f else 0.7f),
+                    borderColor = colors.primary.copy(alpha = 0.25f),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Text("Owed to You", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    UrpAmountText(
+                        amount = owedToMe,
+                        currency = state.baseCurrency,
                         style = UrpTextStyles.amountLarge,
                         color = colors.primary
                     )
                 }
-                UrpCard(modifier = Modifier.weight(1f)) {
-                    Text("You Owe", style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        CurrencyManager.formatCurrency(iOwe, state.baseCurrency, state.privacyMode),
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    containerColor = colors.dangerSubtle.copy(alpha = if (colors.isDark) 0.5f else 0.7f),
+                    borderColor = colors.danger.copy(alpha = 0.25f),
+                    contentPadding = PaddingValues(14.dp)
+                ) {
+                    Text("You Owe", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    Spacer(Modifier.height(6.dp))
+                    UrpAmountText(
+                        amount = iOwe,
+                        currency = state.baseCurrency,
                         style = UrpTextStyles.amountLarge,
                         color = colors.danger
                     )
@@ -121,28 +168,44 @@ fun DebtsScreen(
             }
         }
 
+        // Filter Switcher + Add Pill
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filterType == null, onClick = { filterType = null }, label = { Text("All") })
-                    DebtType.entries.forEach { t ->
-                        FilterChip(selected = filterType == t, onClick = { filterType = t }, label = { Text(if (t == DebtType.DEBT_I_OWE) "I Owe" else "Owed") })
-                    }
-                }
-                Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UrpSegmentedPill(
+                    options = listOf(
+                        DebtFilterMode.ALL to "All",
+                        DebtFilterMode.OWED_TO_ME to "Owed",
+                        DebtFilterMode.I_OWE to "I Owe",
+                        DebtFilterMode.SETTLED to "Settled"
+                    ),
+                    selected = filterMode,
+                    onSelect = { filterMode = it },
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.invertedSurface)
+                        .clickable { showAdd = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Add Debt", tint = colors.onInvertedSurface, modifier = Modifier.size(18.dp))
                 }
             }
         }
 
         if (displayed.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.Default.Handshake,
                     title = "No debts or loans",
-                    subtitle = "Keep track of money you lent or borrowed."
+                    subtitle = "Keep track of money you lent or borrowed.",
+                    ctaLabel = "Add Entry",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
@@ -153,14 +216,23 @@ fun DebtsScreen(
                 val progress = if (debt.amount > 0.0) (debt.settledAmount / debt.amount).toFloat() else 0f
                 val accent = if (debt.debtType == DebtType.LOAN_OWED_TO_ME) colors.primary else colors.danger
                 val pillBg = if (debt.debtType == DebtType.LOAN_OWED_TO_ME) colors.primarySubtle else colors.dangerSubtle
-                UrpCard(onClick = { editing = debt }) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+
+                UrpBentoCard(
+                    cornerRadius = 20.dp,
+                    contentPadding = PaddingValues(16.dp),
+                    onClick = { editing = debt }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     debt.personName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Bold,
                                     color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
@@ -180,27 +252,45 @@ fun DebtsScreen(
                             )
                         }
                         if (debt.status == DebtStatus.ACTIVE) {
-                            FilledTonalButton(
-                                onClick = { repaying = debt },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                shape = RoundedCornerShape(10.dp)
-                            ) { Text("Repay", style = MaterialTheme.typography.labelMedium) }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.invertedSurface)
+                                    .clickable { repaying = debt }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    "Record Payment",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.onInvertedSurface
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                     UrpProgressBar(progress = progress, color = accent)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            "Remaining ${CurrencyManager.formatCurrency(remaining, debtCurr, state.privacyMode)}",
-                            style = UrpTextStyles.amountSmall,
-                            color = accent
-                        )
-                        Text(
-                            "Total ${CurrencyManager.formatCurrency(debt.amount, debtCurr, state.privacyMode)}",
-                            style = UrpTextStyles.amountSmall,
-                            color = colors.textMuted
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Remaining", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                            UrpAmountText(
+                                amount = remaining,
+                                currency = debtCurr,
+                                style = UrpTextStyles.amountSmall,
+                                color = accent
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Total", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                            UrpAmountText(
+                                amount = debt.amount,
+                                currency = debtCurr,
+                                style = UrpTextStyles.amountSmall,
+                                color = colors.textSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -287,63 +377,195 @@ fun DebtFormModal(
     var settledStr by remember { mutableStateOf((existing?.settledAmount ?: 0.0).toString()) }
     var dueDate by remember { mutableStateOf(existing?.dueDate ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    var showAmountDialer by remember { mutableStateOf(false) }
+    var showSettledDialer by remember { mutableStateOf(false) }
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
 
     val colors = LocalUrpColors.current
-    val activeAccent = if (type == DebtType.LOAN_OWED_TO_ME) colors.primary else colors.danger
-    val activeBg = if (type == DebtType.LOAN_OWED_TO_ME) colors.primarySubtle else colors.dangerSubtle
+    val currSymbol = CurrencyManager.getCurrencySymbol(currency)
+    val canSave = person.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0
 
     UrpFullScreenModal(onDismiss = onDismiss) {
-        UrpModalHeader(
-            title = if (existing == null) "New Debt / Loan" else "Edit Debt / Loan",
-            subtitle = "Track money owed or lent",
-            icon = Icons.Default.Handshake,
-            iconTint = activeAccent,
-            iconBg = activeBg,
-            onDismiss = onDismiss
-        )
-        Spacer(Modifier.height(14.dp))
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        // Compact Top Bar: Close X, 2-way UrpSegmentedPill (I Owe | Owed to Me), Delete Trash (edit mode)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            UrpSegmentedSelector(
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+            }
+
+            UrpSegmentedPill(
                 options = listOf(DebtType.DEBT_I_OWE to "I Owe", DebtType.LOAN_OWED_TO_ME to "Owed to Me"),
                 selected = type,
                 onSelect = { type = it },
-                activeColor = activeAccent
+                modifier = Modifier.weight(1f)
             )
-            UrpAmountInputCard(
-                label = "Total Amount",
-                value = amountStr,
-                onValueChange = { amountStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = activeAccent
-            )
-            OutlinedTextField(value = person, onValueChange = { person = it }, label = { Text("Person Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            DropdownSelector(
-                label = if (existing == null) "Account (records transaction)" else "Linked Account",
-                selectedText = accounts.firstOrNull { it.id == accountId }?.let { "${it.name} (${it.currency})" } ?: "None (no transaction)",
-                options = listOf("" to "None (no transaction)") + accounts.map { it.id to "${it.name} (${it.currency})" },
-                onSelect = { newId ->
-                    accountId = newId
-                    accounts.firstOrNull { it.id == newId }?.let { acc ->
-                        currency = acc.currency
+
+            if (onDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .clickable { onDelete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Spacer(Modifier.size(38.dp))
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 2-Column Hero Amount Row: Total Amount & Already Settled
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 20.dp,
+                    subtleGradient = true,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showAmountDialer = true }
+                ) {
+                    Text("Total Amount", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (amountStr.isBlank()) "$currSymbol 0" else "$currSymbol $amountStr",
+                        style = UrpTextStyles.amountLarge,
+                        color = if (amountStr.isBlank()) colors.textMuted else colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 20.dp,
+                    subtleGradient = true,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showSettledDialer = true }
+                ) {
+                    Text("Already Settled", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = if (settledStr.isBlank()) "$currSymbol 0" else "$currSymbol $settledStr",
+                        style = UrpTextStyles.amountLarge,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Unified Person Name & Notes Card
+            UrpBentoCard(cornerRadius = 18.dp, contentPadding = PaddingValues(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Person Name", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = person,
+                            onValueChange = { person = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (person.isEmpty()) {
+                                    Text("e.g. Alex, Sarah, John", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                    }
+                    HorizontalDivider(color = colors.cardBorder)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Notes (optional)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = notes,
+                            onValueChange = { notes = it },
+                            maxLines = 2,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (notes.isEmpty()) {
+                                    Text("Add optional note...", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
                     }
                 }
-            )
-            DropdownSelector(
-                label = "Currency",
-                selectedText = currency,
-                options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
-                onSelect = { currency = it }
-            )
-            UrpAmountInputCard(
-                label = "Already Settled",
-                value = settledStr,
-                onValueChange = { settledStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = activeAccent
-            )
+            }
+
+            // 2-Column Bento Row: Linked Account & Currency
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                UrpBentoCard(
+                    modifier = Modifier.weight(1.4f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showAccountSheet = true }
+                ) {
+                    Text(
+                        if (existing == null) "Account (records tx)" else "Linked Account",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            accounts.firstOrNull { it.id == accountId }?.name ?: "None",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+                UrpBentoCard(
+                    modifier = Modifier.weight(0.8f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showCurrencySheet = true }
+                ) {
+                    Text("Currency", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(currency, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+
             UrpDatePickerField(
                 label = "Due Date",
                 isoDate = dueDate,
@@ -352,21 +574,80 @@ fun DebtFormModal(
                 onDateSelected = { dueDate = it },
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-
-            Spacer(Modifier.height(8.dp))
         }
-        UrpModalActionBar(
-            saveLabel = if (existing == null) "Save Record" else "Update Record",
-            saveEnabled = person.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0,
-            onSave = {
-                val amt = amountStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                val set = settledStr.toDoubleOrNull() ?: 0.0
-                if (person.isNotBlank() && amt > 0.0) {
-                    onSave(type, person.trim(), amt, currency, accountId.takeIf { it.isNotBlank() }, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
-                }
+
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(if (canSave) colors.invertedSurface else colors.cardSurfaceSubtle)
+                .clickable(enabled = canSave) {
+                    val amt = amountStr.toDoubleOrNull() ?: return@clickable
+                    val set = settledStr.toDoubleOrNull() ?: 0.0
+                    if (person.isNotBlank() && amt > 0.0) {
+                        onSave(type, person.trim(), amt, currency, accountId.takeIf { it.isNotBlank() }, set, dueDate.takeIf { it.isNotBlank() }, notes.takeIf { it.isNotBlank() })
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (existing == null) "Save Record" else "Update Record",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (canSave) colors.onInvertedSurface else colors.textMuted
+            )
+        }
+    }
+
+    if (showAmountDialer) {
+        ArithmeticDialerSheet(
+            initialAmount = amountStr,
+            currencyCode = currency,
+            title = "Total Amount",
+            onDismiss = { showAmountDialer = false },
+            onDone = { res ->
+                amountStr = res
+                showAmountDialer = false
+            }
+        )
+    }
+
+    if (showSettledDialer) {
+        ArithmeticDialerSheet(
+            initialAmount = settledStr,
+            currencyCode = currency,
+            title = "Already Settled",
+            onDismiss = { showSettledDialer = false },
+            onDone = { res ->
+                settledStr = res
+                showSettledDialer = false
+            }
+        )
+    }
+
+    if (showAccountSheet) {
+        UrpPickerSheet(
+            title = "Linked Account",
+            options = listOf(PickerOption("", "None (no transaction)")) +
+                accounts.map { PickerOption(it.id, it.name, "${it.accountType.displayName} • ${it.currency}") },
+            selectedValue = accountId,
+            onSelect = { newId ->
+                accountId = newId
+                accounts.firstOrNull { it.id == newId }?.let { acc -> currency = acc.currency }
             },
-            onDelete = onDelete
+            onDismiss = { showAccountSheet = false }
+        )
+    }
+
+    if (showCurrencySheet) {
+        UrpPickerSheet(
+            title = "Currency",
+            options = CurrencyManager.SUPPORTED_CURRENCIES.map { PickerOption(it.code, it.code, it.label) },
+            selectedValue = currency,
+            onSelect = { currency = it },
+            onDismiss = { showCurrencySheet = false }
         )
     }
 }
@@ -385,45 +666,87 @@ fun RepayDebtModal(
     val remaining = (debt.amount - debt.settledAmount).coerceAtLeast(0.0)
     var payStr by remember { mutableStateOf(remaining.toString()) }
     var accountId by remember { mutableStateOf(debt.accountId ?: accounts.firstOrNull()?.id ?: "") }
+    var showAccountSheet by remember { mutableStateOf(false) }
 
-    UrpFullScreenModal(onDismiss = onDismiss) {
-        UrpModalHeader(
-            title = "Record Repayment",
-            subtitle = debt.personName,
-            icon = Icons.Default.Handshake,
-            iconTint = colors.primary,
-            iconBg = colors.primarySubtle,
-            onDismiss = onDismiss
-        )
-        Spacer(Modifier.height(14.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardSurface,
+        contentColor = colors.textPrimary,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.cardBorder) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Record Payment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                Text(debt.personName, style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+            }
+
             UrpAmountInputCard(
                 label = "Payment Amount",
                 value = payStr,
                 onValueChange = { payStr = it },
                 currencySymbol = CurrencyManager.getCurrencySymbol(debtCurr),
-                accentColor = colors.primary,
-                inlineDialer = true
+                accentColor = colors.primary
             )
-            DropdownSelector(
-                label = "Linked Account (optional)",
-                selectedText = accounts.firstOrNull { it.id == accountId }?.name ?: "None (no transaction)",
-                options = listOf("" to "None (no transaction)") + accounts.map { it.id to it.name },
-                onSelect = { accountId = it }
-            )
-            Spacer(Modifier.weight(1f))
-            UrpAmountDialer(
-                amountText = payStr,
-                onAmountChange = { payStr = it }
-            )
-        }
-        UrpModalActionBar(
-            saveLabel = "Record Payment",
-            saveEnabled = (payStr.toDoubleOrNull() ?: 0.0) > 0.0,
-            onSave = {
-                val amt = payStr.toDoubleOrNull() ?: return@UrpModalActionBar
-                if (amt > 0.0) onConfirm(amt, accountId.takeIf { it.isNotBlank() })
+
+            UrpBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(14.dp),
+                onClick = { showAccountSheet = true }
+            ) {
+                Text("Linked Account (Optional)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        accounts.firstOrNull { it.id == accountId }?.name ?: "None (no transaction)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                }
             }
+
+            val amt = payStr.toDoubleOrNull() ?: 0.0
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(CircleShape)
+                    .background(if (amt > 0.0) colors.invertedSurface else colors.cardSurfaceSubtle)
+                    .clickable(enabled = amt > 0.0) {
+                        if (amt > 0.0) onConfirm(amt, accountId.takeIf { it.isNotBlank() })
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "Record Payment",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (amt > 0.0) colors.onInvertedSurface else colors.textMuted
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+
+    if (showAccountSheet) {
+        UrpPickerSheet(
+            title = "Select Account",
+            options = listOf(PickerOption("", "None (no transaction)")) +
+                accounts.map { PickerOption(it.id, it.name, "${it.accountType.displayName} • ${it.currency}") },
+            selectedValue = accountId,
+            onSelect = { accountId = it },
+            onDismiss = { showAccountSheet = false }
         )
     }
 }

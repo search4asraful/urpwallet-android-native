@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -49,15 +50,19 @@ import androidx.compose.ui.unit.dp
 import io.github.search4asraful.urpwallet.data.model.Category
 import io.github.search4asraful.urpwallet.data.model.CategoryType
 import io.github.search4asraful.urpwallet.data.model.CreateCategoryInput
+import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.UpdateCategoryInput
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.iconForName
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
@@ -80,89 +85,130 @@ fun CategoriesScreen(
     state: WalletUiState,
     onCreateCategory: (CreateCategoryInput) -> Unit,
     onUpdateCategory: (String, UpdateCategoryInput) -> Unit,
-    onDeleteCategory: (String) -> Unit
+    onDeleteCategory: (String) -> Unit,
+    onDrillDownToLedger: (TransactionFilter) -> Unit = {}
 ) {
     val colors = LocalUrpColors.current
-    var filterType by remember { mutableStateOf<CategoryType?>(null) }
+    var filterType by remember { mutableStateOf(CategoryType.EXPENSE) }
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Pair<Category, Long>?>(null) }
     var deleting by remember { mutableStateOf<Category?>(null) }
 
     val displayed = state.categoryCounts.filter { (cat, _) ->
-        filterType == null || cat.categoryType == filterType
+        cat.categoryType == filterType
     }
+    val catMap = remember(state.categories) { state.categories.associateBy { it.id } }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filterType == null, onClick = { filterType = null }, label = { Text("All") })
-                    CategoryType.entries.forEach { t ->
-                        FilterChip(
-                            selected = filterType == t,
-                            onClick = { filterType = if (filterType == t) null else t },
-                            label = { Text(t.displayName) }
-                        )
+                UrpSegmentedPill(
+                    options = listOf(
+                        CategoryType.EXPENSE to "Expense",
+                        CategoryType.INCOME to "Income"
+                    ),
+                    selected = filterType,
+                    onSelect = { filterType = it },
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.invertedSurface)
+                        .clickable { showAdd = true }
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(16.dp))
+                        Text("New", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
                     }
-                }
-                Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Add", fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
         if (displayed.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.Default.Category,
-                    title = "No categories",
-                    subtitle = "Create categories to organize your income and expenses."
+                    title = "No ${filterType.displayName.lowercase()} categories",
+                    subtitle = "Create categories to organize your income and expenses.",
+                    ctaLabel = "New Category",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
-            items(displayed, key = { it.first.id }) { (cat, txCount) ->
-                val catColor = parseHexColor(cat.color, colors.primary)
-                UrpCard(onClick = { editing = cat to txCount }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(catColor.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center
+            val rows = displayed.chunked(2)
+            items(rows.size) { rowIdx ->
+                val rowCats = rows[rowIdx]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowCats.forEach { (cat, txCount) ->
+                        val catColor = parseHexColor(cat.color, colors.primary)
+                        val parentName = cat.parentId?.let { catMap[it]?.name }
+                        UrpBentoCard(
+                            modifier = Modifier.weight(1f),
+                            cornerRadius = 18.dp,
+                            contentPadding = PaddingValues(14.dp),
+                            onClick = { onDrillDownToLedger(TransactionFilter(categoryId = cat.id)) }
                         ) {
-                            Icon(iconForName(cat.icon), contentDescription = null, tint = catColor, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(catColor.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(iconForName(cat.icon), contentDescription = null, tint = catColor, modifier = Modifier.size(19.dp))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.cardSurfaceSubtle)
+                                        .clickable { editing = cat to txCount },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
                             Text(
                                 cat.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
                                 maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
-                            Text("$txCount transactions", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                if (parentName != null) "$parentName • $txCount tx" else "$txCount transactions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
                         }
-                        StatusPill(
-                            text = cat.categoryType.displayName,
-                            textColor = if (cat.categoryType == CategoryType.INCOME) colors.primary else colors.danger,
-                            backgroundColor = if (cat.categoryType == CategoryType.INCOME) colors.primarySubtle else colors.dangerSubtle
-                        )
+                    }
+                    if (rowCats.size == 1) {
+                        Spacer(Modifier.weight(1f))
                     }
                 }
             }

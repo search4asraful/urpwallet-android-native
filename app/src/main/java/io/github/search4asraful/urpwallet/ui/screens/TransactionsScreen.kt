@@ -33,15 +33,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
@@ -52,6 +57,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,12 +67,16 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,6 +87,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -100,16 +111,23 @@ import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.ArithmeticDialerSheet
+import io.github.search4asraful.urpwallet.ui.components.CalendarDateTimeSheet
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountDialer
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
 import io.github.search4asraful.urpwallet.ui.components.UrpDatePickerDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpDateRangeDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
+import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedSelector
 import io.github.search4asraful.urpwallet.ui.components.UrpTimePickerDialog
 import io.github.search4asraful.urpwallet.ui.components.evaluateAmountExpression
@@ -140,14 +158,26 @@ fun TransactionsScreen(
     onDismissAddSheet: () -> Unit
 ) {
     val colors = LocalUrpColors.current
-    var searchQuery by remember { mutableStateOf(state.txFilter.search ?: "") }
+    var searchQuery by remember(state.txFilter.search) { mutableStateOf(state.txFilter.search ?: "") }
     var editingTx by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var deletingTx by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectionMode by remember { mutableStateOf(false) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showDateRangePicker by remember { mutableStateOf(false) }
+    var showTypeFilterSheet by remember { mutableStateOf(false) }
+    var showAccountFilterSheet by remember { mutableStateOf(false) }
+    var showCategoryFilterSheet by remember { mutableStateOf(false) }
+
     val hasDateRange = state.txFilter.startDate != null || state.txFilter.endDate != null
+    val activeFilterCount = listOfNotNull(
+        state.txFilter.txType,
+        state.txFilter.accountId,
+        state.txFilter.categoryId,
+        state.txFilter.categoryIds?.takeIf { it.isNotEmpty() },
+        state.txFilter.tagId,
+        if (hasDateRange) true else null
+    ).size
 
     val pageSizes = remember { listOf(25, 50, 100, 500) }
     var pageSize by remember { mutableStateOf(25) }
@@ -166,448 +196,556 @@ fun TransactionsScreen(
     }
     val todayStr = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
     val yesterdayStr = remember { LocalDate.now().minusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    val tagMap = remember(state.tags) { state.tags.associateBy { it.id } }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+    ) {
+        // Sticky Search & Filter Strip
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(colors.canvas)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Compact Search Pill + Calendar Date Interval Button
+            // Search Pill
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurface)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.surface)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (searchQuery.isEmpty()) {
-                            Text(
-                                "Search payee, note, category...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = {
-                                searchQuery = it
-                                onFilterChange(state.txFilter.copy(search = it.takeIf { s -> s.isNotBlank() }))
-                            },
-                            textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
-                            singleLine = true,
-                            cursorBrush = SolidColor(colors.primary),
-                            modifier = Modifier.fillMaxWidth()
+                Icon(Icons.Default.Search, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            "Search payee, note, category...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Clear search",
-                            tint = colors.textMuted,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clickable {
-                                    searchQuery = ""
-                                    onFilterChange(state.txFilter.copy(search = null))
-                                }
-                        )
-                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = {
+                            searchQuery = it
+                            onFilterChange(state.txFilter.copy(search = it.takeIf { s -> s.isNotBlank() }))
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(color = colors.textPrimary),
+                        singleLine = true,
+                        cursorBrush = SolidColor(colors.primary),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (hasDateRange) colors.primarySubtle else colors.surface)
-                        .border(
-                            1.dp,
-                            if (hasDateRange) colors.primary.copy(alpha = 0.4f) else colors.border,
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable { showDateRangePicker = true },
-                    contentAlignment = Alignment.Center
-                ) {
+                if (searchQuery.isNotEmpty()) {
                     Icon(
-                        Icons.Default.CalendarToday,
-                        contentDescription = "Filter by date range",
-                        tint = if (hasDateRange) colors.primary else colors.textSecondary,
-                        modifier = Modifier.size(18.dp)
+                        Icons.Default.Close,
+                        contentDescription = "Clear search",
+                        tint = colors.textMuted,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable {
+                                searchQuery = ""
+                                onFilterChange(state.txFilter.copy(search = null))
+                            }
                     )
                 }
             }
 
-            if (hasDateRange) {
-                val rangeLabel = buildString {
-                    val s = state.txFilter.startDate?.let { DateFormatUtils.formatDate(it, state.dateFormat) }
-                    val e = state.txFilter.endDate?.let { DateFormatUtils.formatDate(it, state.dateFormat) }
-                    if (s != null && e != null && s != e) append("$s – $e")
-                    else append(s ?: e ?: "")
-                }
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.primarySubtle)
-                        .border(1.dp, colors.primary.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
-                        .clickable {
-                            onFilterChange(state.txFilter.copy(startDate = null, endDate = null))
-                        }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, tint = colors.primary, modifier = Modifier.size(12.dp))
-                    Text(
-                        rangeLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primary
-                    )
-                    Icon(Icons.Default.Close, contentDescription = "Clear date range", tint = colors.primary, modifier = Modifier.size(14.dp))
-                }
-            }
-
-            // Compact Type Filter Row
+            // Horizontal Scrollable Matte Filter Chips
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val filterOptions: List<Pair<TransactionType?, String>> = listOf(
-                    null to "All",
-                    TransactionType.EXPENSE to "Expense",
-                    TransactionType.INCOME to "Income",
-                    TransactionType.TRANSFER to "Transfer"
-                )
-                filterOptions.forEach { (typeVal, label) ->
-                    val selected = state.txFilter.txType == typeVal
+                if (activeFilterCount > 0) {
                     Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) colors.primarySubtle else colors.surface)
-                            .border(
-                                1.dp,
-                                if (selected) colors.primary.copy(alpha = 0.4f) else colors.border,
-                                RoundedCornerShape(10.dp)
-                            )
+                            .clip(CircleShape)
+                            .background(colors.dangerSubtle)
                             .clickable {
-                                onFilterChange(
-                                    state.txFilter.copy(
-                                        txType = if (typeVal != null && selected) null else typeVal
-                                    )
-                                )
-                            },
-                        contentAlignment = Alignment.Center
+                                searchQuery = ""
+                                onFilterChange(TransactionFilter())
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            label,
+                            "Clear ($activeFilterCount)",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) colors.primary else colors.textSecondary,
-                            maxLines = 1
+                            fontWeight = FontWeight.Bold,
+                            color = colors.danger
                         )
                     }
                 }
+
+                // Type chip
+                val typeLabel = state.txFilter.txType?.displayName ?: "Type"
+                LedgerFilterChip(
+                    label = typeLabel,
+                    active = state.txFilter.txType != null,
+                    onClick = { showTypeFilterSheet = true }
+                )
+
+                // Account chip
+                val accName = state.accounts.firstOrNull { it.id == state.txFilter.accountId }?.name
+                LedgerFilterChip(
+                    label = accName ?: "Account",
+                    active = state.txFilter.accountId != null,
+                    onClick = { showAccountFilterSheet = true }
+                )
+
+                // Category chip
+                val catName = state.categories.firstOrNull { it.id == state.txFilter.categoryId }?.name
+                    ?: if (!state.txFilter.categoryIds.isNullOrEmpty()) "${state.txFilter.categoryIds.size} Categories" else null
+                LedgerFilterChip(
+                    label = catName ?: "Category",
+                    active = state.txFilter.categoryId != null || !state.txFilter.categoryIds.isNullOrEmpty(),
+                    onClick = { showCategoryFilterSheet = true }
+                )
+
+                // Date Range chip
+                val dateLabel = if (hasDateRange) {
+                    val s = state.txFilter.startDate?.let { DateFormatUtils.formatDate(it, state.dateFormat) }
+                    val e = state.txFilter.endDate?.let { DateFormatUtils.formatDate(it, state.dateFormat) }
+                    if (s != null && e != null && s != e) "$s – $e" else (s ?: e ?: "Date Range")
+                } else "Date Range"
+                LedgerFilterChip(
+                    label = dateLabel,
+                    active = hasDateRange,
+                    onClick = { showDateRangePicker = true }
+                )
             }
 
+            // Multi-Select Bulk Action Bar
             if (selectionMode) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.dangerSubtle)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .clip(CircleShape)
+                        .background(colors.cardSurface)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         "${selectedIds.size} selected",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.danger
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Select All",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textSecondary,
+                            modifier = Modifier.clickable {
+                                selectedIds = pagedTransactions.map { it.transaction.id }.toSet()
+                            }
+                        )
                         Text(
                             "Cancel",
                             style = MaterialTheme.typography.labelMedium,
-                            color = colors.textSecondary,
+                            color = colors.textMuted,
                             modifier = Modifier.clickable {
                                 selectedIds = emptySet()
                                 selectionMode = false
                             }
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.clickable {
-                                if (selectedIds.isNotEmpty()) {
-                                    showBulkDeleteConfirm = true
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.dangerSubtle)
+                                .clickable {
+                                    if (selectedIds.isNotEmpty()) showBulkDeleteConfirm = true
                                 }
-                            }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
                         ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, tint = colors.danger, modifier = Modifier.size(16.dp))
-                            Text("Delete", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.danger)
+                            Text(
+                                "Delete",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.danger
+                            )
                         }
                     }
                 }
             }
         }
 
+        // Date-Grouped Paginated List
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (grouped.isEmpty()) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                        title = "No matching transactions",
-                        subtitle = "Try clearing your search or filter, or tap + to add a new transaction."
-                    )
+                    UrpBentoCard(cornerRadius = 24.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(32.dp))
+                            Text("No matching transactions", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                            Text("Try clearing your search or filters, or tap + to add a transaction.", style = MaterialTheme.typography.bodySmall, color = colors.textMuted, textAlign = TextAlign.Center)
+                        }
+                    }
                 }
             } else {
                 grouped.forEach { (dateKey, txsForDate) ->
-                    item(key = "header_$dateKey") {
+                    item(key = "group_$dateKey") {
                         val headerTitle = when (dateKey) {
                             todayStr -> "Today"
                             yesterdayStr -> "Yesterday"
                             else -> DateFormatUtils.formatDate(dateKey, state.dateFormat)
                         }
-                        Text(
-                            headerTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textMuted,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 0.dp)
-                        )
-                    }
-                    items(txsForDate, key = { it.transaction.id }) { item ->
-                        val tx = item.transaction
-                        val iconTint = parseHexColor(item.categoryColor, colors.primary)
-                        UrpCard(
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
-                            modifier = Modifier.combinedClickable(
-                                onClick = {
-                                    if (selectionMode) {
-                                        selectedIds = if (selectedIds.contains(tx.id)) selectedIds - tx.id else selectedIds + tx.id
-                                        if (selectedIds.isEmpty()) selectionMode = false
-                                    } else {
-                                        editingTx = item
-                                    }
-                                },
-                                onLongClick = {
-                                    selectionMode = true
-                                    selectedIds = selectedIds + tx.id
-                                }
-                            )
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                if (selectionMode) {
-                                    Box(
-                                        modifier = Modifier.size(34.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Checkbox(
-                                            checked = selectedIds.contains(tx.id),
-                                            onCheckedChange = { checked ->
-                                                selectedIds = if (checked) selectedIds + tx.id else selectedIds - tx.id
-                                                if (selectedIds.isEmpty()) selectionMode = false
+                        val dailyNet = txsForDate.sumOf { item ->
+                            when (item.transaction.txType) {
+                                TransactionType.INCOME -> item.transaction.amount
+                                TransactionType.EXPENSE -> -item.transaction.amount
+                                TransactionType.TRANSFER -> 0.0
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    headerTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colors.textMuted
+                                )
+                                UrpAmountText(
+                                    amount = kotlin.math.abs(dailyNet),
+                                    currency = state.baseCurrency,
+                                    prefix = if (dailyNet > 0) "+" else if (dailyNet < 0) "-" else "",
+                                    style = UrpTextStyles.amountSmall,
+                                    color = if (dailyNet > 0) colors.primary else if (dailyNet < 0) colors.danger else colors.textMuted
+                                )
+                            }
+
+                            UrpBentoCard(
+                                cornerRadius = 20.dp,
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                txsForDate.forEachIndexed { idx, item ->
+                                    val tx = item.transaction
+                                    val iconTint = parseHexColor(item.categoryColor, colors.primary)
+                                    val dismissState = rememberSwipeToDismissBoxState()
+
+                                    LaunchedEffect(dismissState.currentValue) {
+                                        when (dismissState.currentValue) {
+                                            SwipeToDismissBoxValue.StartToEnd -> {
+                                                editingTx = item
+                                                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
                                             }
-                                        )
-                                    }
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(iconTint.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (tx.txType == TransactionType.TRANSFER) Icons.Default.SwapHoriz else iconForName(item.categoryIcon),
-                                            contentDescription = null,
-                                            tint = iconTint,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tx.payee?.takeIf { it.isNotBlank() } ?: item.categoryName ?: tx.txType.displayName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = colors.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val subtitle = if (tx.txType == TransactionType.TRANSFER) {
-                                        "${item.accountName ?: ""} → ${item.toAccountName ?: ""}"
-                                    } else {
-                                        "${item.categoryName ?: "Uncategorized"} • ${item.accountName ?: ""}"
-                                    }
-                                    Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (tx.tagIds.isNotEmpty() || tx.warrantyInMonth > 0) {
-                                        val tagMap = state.tags.associateBy { it.id }
-                                        val tagNames = tx.tagIds.mapNotNull { tagMap[it]?.name }
-                                        val extra = buildList {
-                                            if (tagNames.isNotEmpty()) add(tagNames.joinToString(", ") { "#$it" })
-                                            if (tx.warrantyInMonth > 0) add("${tx.warrantyInMonth}m warranty")
+                                            SwipeToDismissBoxValue.EndToStart -> {
+                                                deletingTx = item
+                                                dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+                                            }
+                                            SwipeToDismissBoxValue.Settled -> Unit
                                         }
-                                        if (extra.isNotEmpty()) {
-                                            Text(
-                                                extra.joinToString(" • "),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = colors.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                    }
+
+                                    SwipeToDismissBox(
+                                        state = dismissState,
+                                        backgroundContent = {
+                                            val dir = dismissState.dismissDirection
+                                            val bg = when (dir) {
+                                                SwipeToDismissBoxValue.StartToEnd -> colors.infoSubtle
+                                                SwipeToDismissBoxValue.EndToStart -> colors.dangerSubtle
+                                                else -> Color.Transparent
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(bg)
+                                                    .padding(horizontal = 20.dp),
+                                                horizontalArrangement = if (dir == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (dir == SwipeToDismissBoxValue.StartToEnd) {
+                                                    Icon(Icons.Default.Edit, contentDescription = "Edit", tint = colors.info)
+                                                } else if (dir == SwipeToDismissBoxValue.EndToStart) {
+                                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger)
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(colors.cardSurface)
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (selectionMode) {
+                                                            selectedIds = if (selectedIds.contains(tx.id)) selectedIds - tx.id else selectedIds + tx.id
+                                                            if (selectedIds.isEmpty()) selectionMode = false
+                                                        } else {
+                                                            editingTx = item
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        selectionMode = true
+                                                        selectedIds = selectedIds + tx.id
+                                                    }
+                                                )
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (selectionMode) {
+                                                Checkbox(
+                                                    checked = selectedIds.contains(tx.id),
+                                                    onCheckedChange = { checked ->
+                                                        selectedIds = if (checked) selectedIds + tx.id else selectedIds - tx.id
+                                                        if (selectedIds.isEmpty()) selectionMode = false
+                                                    },
+                                                    modifier = Modifier.size(36.dp)
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(38.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(iconTint.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (tx.txType == TransactionType.TRANSFER) Icons.Default.SwapHoriz else iconForName(item.categoryIcon),
+                                                        contentDescription = null,
+                                                        tint = iconTint,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(
+                                                    tx.payee?.takeIf { it.isNotBlank() } ?: item.categoryName ?: tx.txType.displayName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = colors.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                val subtitle = if (tx.txType == TransactionType.TRANSFER) {
+                                                    "${item.accountName ?: ""} → ${item.toAccountName ?: ""}"
+                                                } else {
+                                                    "${item.accountName ?: ""} • ${tx.paymentType.displayName}"
+                                                }
+                                                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                if (tx.tagIds.isNotEmpty() || tx.warrantyInMonth > 0) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        modifier = Modifier.padding(top = 2.dp)
+                                                    ) {
+                                                        tx.tagIds.mapNotNull { tagMap[it] }.take(2).forEach { tag ->
+                                                            val tColor = parseHexColor(tag.color, colors.primary)
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .clip(CircleShape)
+                                                                    .background(tColor.copy(alpha = 0.12f))
+                                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            ) {
+                                                                Text("#${tag.name}", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = tColor)
+                                                            }
+                                                        }
+                                                        if (tx.warrantyInMonth > 0) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .clip(CircleShape)
+                                                                    .background(colors.infoSubtle)
+                                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            ) {
+                                                                Text("${tx.warrantyInMonth}m warranty", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = colors.info)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            val amountColor = when (tx.txType) {
+                                                TransactionType.INCOME -> colors.primary
+                                                TransactionType.EXPENSE -> colors.danger
+                                                TransactionType.TRANSFER -> colors.info
+                                            }
+                                            val prefix = when (tx.txType) {
+                                                TransactionType.INCOME -> "+"
+                                                TransactionType.EXPENSE -> "-"
+                                                TransactionType.TRANSFER -> ""
+                                            }
+                                            UrpAmountText(
+                                                amount = tx.amount,
+                                                currency = tx.currency,
+                                                prefix = prefix,
+                                                style = UrpTextStyles.amountMedium,
+                                                color = amountColor
                                             )
                                         }
                                     }
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
-                                    val amountColor = when (tx.txType) {
-                                        TransactionType.INCOME -> colors.primary
-                                        TransactionType.EXPENSE -> colors.danger
-                                        TransactionType.TRANSFER -> colors.info
+                                    if (idx < txsForDate.lastIndex) {
+                                        HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
                                     }
-                                    val prefix = if (state.privacyMode) "" else when (tx.txType) {
-                                        TransactionType.INCOME -> "+"
-                                        TransactionType.EXPENSE -> "-"
-                                        TransactionType.TRANSFER -> ""
-                                    }
-                                    Text(
-                                        "$prefix${CurrencyManager.formatCurrency(tx.amount, tx.currency, state.privacyMode)}",
-                                        style = UrpTextStyles.amountMedium,
-                                        color = amountColor
-                                    )
-                                    Text(tx.paymentType.displayName, style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (totalItems > 0) {
-            var showPageSizeMenu by remember { mutableStateOf(false) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.surface)
-                    .border(width = 1.dp, color = colors.border, shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box {
+            if (totalItems > 0) {
+                item {
+                    var showPageSizeMenu by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.surfaceSubtle)
-                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-                            .clickable { showPageSizeMenu = true }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .fillMaxWidth()
+                            .padding(bottom = 96.dp)
+                            .clip(CircleShape)
+                            .background(colors.cardSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "$pageSize / page",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textPrimary
-                        )
-                        Icon(
-                            Icons.Default.KeyboardArrowDown,
-                            contentDescription = "Select page size",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showPageSizeMenu,
-                        onDismissRequest = { showPageSizeMenu = false }
-                    ) {
-                        pageSizes.forEach { size ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "$size per page",
-                                        fontWeight = if (pageSize == size) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (pageSize == size) colors.primary else colors.textPrimary
+                        Box {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(colors.cardSurfaceSubtle)
+                                    .clickable { showPageSizeMenu = true }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "$pageSize / page",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary
+                                )
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            }
+                            DropdownMenu(expanded = showPageSizeMenu, onDismissRequest = { showPageSizeMenu = false }) {
+                                pageSizes.forEach { size ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "$size per page",
+                                                fontWeight = if (pageSize == size) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (pageSize == size) colors.primary else colors.textPrimary
+                                            )
+                                        },
+                                        onClick = {
+                                            pageSize = size
+                                            currentPage = 1
+                                            showPageSizeMenu = false
+                                        }
                                     )
-                                },
-                                onClick = {
-                                    pageSize = size
-                                    currentPage = 1
-                                    showPageSizeMenu = false
                                 }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.cardSurfaceSubtle)
+                                    .clickable(enabled = safePage > 1) { currentPage = safePage - 1 },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ChevronLeft,
+                                    contentDescription = "Previous page",
+                                    tint = if (safePage > 1) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = "$safePage / $totalPages",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                modifier = Modifier.padding(horizontal = 4.dp)
                             )
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.cardSurfaceSubtle)
+                                    .clickable(enabled = safePage < totalPages) { currentPage = safePage + 1 },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.ChevronRight,
+                                    contentDescription = "Next page",
+                                    tint = if (safePage < totalPages) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surfaceSubtle)
-                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                            .clickable(enabled = safePage > 1) { currentPage = safePage - 1 },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.ChevronLeft,
-                            contentDescription = "Previous page",
-                            tint = if (safePage > 1) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Text(
-                        text = "$safePage / $totalPages",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surfaceSubtle)
-                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                            .clickable(enabled = safePage < totalPages) { currentPage = safePage + 1 },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = "Next page",
-                            tint = if (safePage < totalPages) colors.textPrimary else colors.textMuted.copy(alpha = 0.4f),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+            } else {
+                item { Spacer(Modifier.height(96.dp)) }
             }
         }
+    }
+
+    if (showTypeFilterSheet) {
+        UrpPickerSheet(
+            title = "Filter by Type",
+            options = listOf(PickerOption<TransactionType?>(null, "All Types")) +
+                TransactionType.entries.map { PickerOption<TransactionType?>(it, it.displayName) },
+            selectedValue = state.txFilter.txType,
+            onSelect = { onFilterChange(state.txFilter.copy(txType = it)) },
+            onDismiss = { showTypeFilterSheet = false }
+        )
+    }
+
+    if (showAccountFilterSheet) {
+        UrpPickerSheet(
+            title = "Filter by Account",
+            options = listOf(PickerOption<String?>(null, "All Accounts")) +
+                state.accounts.map { PickerOption<String?>(it.id, it.name, it.accountType.displayName, parseHexColor(it.color, colors.primary)) },
+            selectedValue = state.txFilter.accountId,
+            onSelect = { onFilterChange(state.txFilter.copy(accountId = it)) },
+            onDismiss = { showAccountFilterSheet = false }
+        )
+    }
+
+    if (showCategoryFilterSheet) {
+        UrpPickerSheet(
+            title = "Filter by Category",
+            options = listOf(PickerOption<String?>(null, "All Categories")) +
+                state.categories.map { PickerOption<String?>(it.id, it.name, it.categoryType.displayName, parseHexColor(it.color, colors.primary)) },
+            selectedValue = state.txFilter.categoryId,
+            onSelect = { onFilterChange(state.txFilter.copy(categoryId = it, categoryIds = null)) },
+            onDismiss = { showCategoryFilterSheet = false }
+        )
     }
 
     if (showBulkDeleteConfirm) {
@@ -767,41 +905,84 @@ fun TransactionFormModal(
     var status by remember { mutableStateOf(tx?.status ?: TransactionStatus.CLEARED) }
     var warrantyStr by remember { mutableStateOf(if ((tx?.warrantyInMonth ?: 0) > 0) tx!!.warrantyInMonth.toString() else "") }
     var selectedTagIds by remember { mutableStateOf(tx?.tagIds ?: emptyList()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+
+    var showDialerSheet by remember { mutableStateOf(false) }
+    var showDateTimeSheet by remember { mutableStateOf(false) }
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var showToAccountSheet by remember { mutableStateOf(false) }
+    var showCategorySheet by remember { mutableStateOf(false) }
+    var showPaymentMethodSheet by remember { mutableStateOf(false) }
+    var showWarrantySheet by remember { mutableStateOf(false) }
+    var showCustomWarrantyDialog by remember { mutableStateOf(false) }
+    var showTagsSheet by remember { mutableStateOf(false) }
     var payeeFocused by remember { mutableStateOf(false) }
 
     val payeeSuggestions = remember(payee, knownPayees) {
         val q = payee.trim()
         if (q.isEmpty()) {
-            emptyList()
+            knownPayees.take(4)
         } else {
             knownPayees.filter { it.contains(q, ignoreCase = true) && !it.equals(q, ignoreCase = true) }.take(5)
         }
     }
 
     val colors = LocalUrpColors.current
-    val activeAccent = when (txType) {
-        TransactionType.INCOME -> colors.primary
-        TransactionType.EXPENSE -> colors.danger
-        TransactionType.TRANSFER -> colors.info
-    }
-    val activeBg = when (txType) {
-        TransactionType.INCOME -> colors.primarySubtle
-        TransactionType.EXPENSE -> colors.dangerSubtle
-        TransactionType.TRANSFER -> colors.infoSubtle
-    }
     val accCurrency = accounts.firstOrNull { it.id == accountId }?.currency ?: "BDT"
+    val currencySymbol = CurrencyManager.getCurrencySymbol(accCurrency)
+    val resolvedAmount = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: 0.0
+
+    val selectedAccount = accounts.firstOrNull { it.id == accountId }
+    val selectedToAccount = accounts.firstOrNull { it.id == toAccountId }
+    val filteredCats = categories.filter {
+        if (txType == TransactionType.INCOME) it.categoryType == CategoryType.INCOME
+        else it.categoryType == CategoryType.EXPENSE
+    }
+    val selectedCategory = filteredCats.firstOrNull { it.id == categoryId }
+    val availableTags = tags.filter { it.status == TagStatus.ACTIVE || selectedTagIds.contains(it.id) }
+    val selectedTags = availableTags.filter { selectedTagIds.contains(it.id) }
 
     UrpFullScreenModal(onDismiss = onDismiss) {
-        UrpModalHeader(
-            title = if (existing == null) "New Transaction" else "Edit Transaction",
-            subtitle = "Record income, expense or transfer",
-            icon = Icons.AutoMirrored.Filled.ReceiptLong,
-            iconTint = activeAccent,
-            iconBg = activeBg,
-            onDismiss = onDismiss
-        )
+        // Top Bar: Close X (left), 3-way UrpSegmentedPill (center), soft-rose Trash (right, Edit mode)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.cardSurfaceSubtle)
+                    .border(1.dp, colors.cardBorder, CircleShape)
+                    .clickable { onDismiss() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+            }
+
+            UrpSegmentedPill(
+                options = TransactionType.entries.map { it to it.displayName },
+                selected = txType,
+                onSelect = { txType = it },
+                modifier = Modifier.weight(1f)
+            )
+
+            if (onDelete != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.dangerSubtle)
+                        .clickable { onDelete() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = colors.danger, modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Spacer(Modifier.size(38.dp))
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         Column(
@@ -811,218 +992,351 @@ fun TransactionFormModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            UrpSegmentedSelector(
-                options = TransactionType.entries.map { it to it.displayName },
-                selected = txType,
-                onSelect = { txType = it },
-                activeColor = activeAccent
-            )
-
-            UrpAmountInputCard(
-                label = "Amount",
-                value = amountStr,
-                onValueChange = { amountStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(accCurrency),
-                accentColor = activeAccent
-            )
-
-            DropdownSelector(
-                label = if (txType == TransactionType.TRANSFER) "From Account" else "Account",
-                selectedText = accounts.firstOrNull { it.id == accountId }?.name ?: "Select account",
-                options = accounts.map { it.id to "${it.name} (${it.currency})" },
-                onSelect = { accountId = it }
-            )
-
-            if (txType == TransactionType.TRANSFER) {
-                DropdownSelector(
-                    label = "To Account",
-                    selectedText = accounts.firstOrNull { it.id == toAccountId }?.name ?: "Select destination",
-                    options = accounts.filter { it.id != accountId }.map { it.id to "${it.name} (${it.currency})" },
-                    onSelect = { toAccountId = it }
-                )
-            } else {
-                val filteredCats = categories.filter {
-                    if (txType == TransactionType.INCOME) it.categoryType == CategoryType.INCOME
-                    else it.categoryType == CategoryType.EXPENSE
-                }
-                DropdownSelector(
-                    label = "Category",
-                    selectedText = filteredCats.firstOrNull { it.id == categoryId }?.name ?: "Uncategorized",
-                    options = listOf("" to "Uncategorized") + filteredCats.map { it.id to it.name },
-                    onSelect = { categoryId = it.ifBlank { null } }
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = { showDatePicker = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f).height(52.dp)
+            // Hero Amount + Date/Time Card
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(DateFormatUtils.formatDate(dateStr, dateFormat), maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick = { showTimePicker = true },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.75f).height(52.dp)
-                ) {
-                    Icon(Icons.Default.AccessTime, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(DateFormatUtils.formatTime12h(timeStr), maxLines = 1)
-                }
-            }
-
-            OutlinedTextField(
-                value = payee,
-                onValueChange = { payee = it },
-                label = { Text("Payee / Merchant") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { payeeFocused = it.isFocused }
-            )
-            if (payeeFocused && payeeSuggestions.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    payeeSuggestions.forEach { suggestion ->
-                        SuggestionChip(
-                            onClick = { payee = suggestion },
-                            label = { Text(suggestion) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showDialerSheet = true }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (amountStr.isBlank()) "$currencySymbol 0.00" else CurrencyManager.formatCurrency(resolvedAmount, accCurrency, false),
+                            style = UrpTextStyles.amountHero,
+                            color = if (amountStr.isBlank()) colors.textMuted else colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                label = { Text("Note") },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            DropdownSelector(
-                label = "Payment Method",
-                selectedText = paymentType.displayName,
-                options = PaymentType.entries.map { it.dbValue to it.displayName },
-                onSelect = { paymentType = PaymentType.fromDb(it) }
-            )
-
-            if (txType == TransactionType.EXPENSE) {
-                val warrantyPresets = listOf(0, 3, 6, 12, 24, 36, 60)
-                val initialMonths = warrantyStr.toIntOrNull() ?: 0
-                var useCustomWarranty by remember { mutableStateOf(initialMonths > 0 && !warrantyPresets.contains(initialMonths)) }
-                val warrantyDisplay = when {
-                    useCustomWarranty -> "Custom ($initialMonths months)"
-                    initialMonths == 0 -> "No Warranty"
-                    initialMonths == 12 -> "12 Months (1 Year)"
-                    initialMonths == 24 -> "24 Months (2 Years)"
-                    initialMonths == 36 -> "36 Months (3 Years)"
-                    initialMonths == 60 -> "60 Months (5 Years)"
-                    else -> "$initialMonths Months"
-                }
-                val warrantyOptions = listOf(
-                    "0" to "No Warranty",
-                    "3" to "3 Months",
-                    "6" to "6 Months",
-                    "12" to "12 Months (1 Year)",
-                    "24" to "24 Months (2 Years)",
-                    "36" to "36 Months (3 Years)",
-                    "60" to "60 Months (5 Years)",
-                    "custom" to "Custom Months..."
-                )
-                DropdownSelector(
-                    label = "Warranty",
-                    selectedText = warrantyDisplay,
-                    options = warrantyOptions,
-                    onSelect = { sel ->
-                        if (sel == "custom") {
-                            useCustomWarranty = true
-                        } else {
-                            useCustomWarranty = false
-                            warrantyStr = if (sel == "0") "" else sel
+                        Spacer(Modifier.width(10.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .border(1.dp, colors.cardBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Calculate,
+                                contentDescription = "Open Dialer",
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
-                )
-                if (useCustomWarranty) {
-                    OutlinedTextField(
-                        value = warrantyStr,
-                        onValueChange = { v -> warrantyStr = v.filter { it.isDigit() } },
-                        label = { Text("Custom Warranty (Months)") },
-                        placeholder = { Text("e.g. 18") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+
+                    // Two separate compact side-by-side pills for Date and Time
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .clickable { showDateTimeSheet = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.CalendarToday, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                            Text(
+                                DateFormatUtils.formatDate(dateStr, dateFormat),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.cardSurfaceSubtle)
+                                .border(1.dp, colors.cardBorder, CircleShape)
+                                .clickable { showDateTimeSheet = true }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.AccessTime, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                            Text(
+                                DateFormatUtils.formatTime12h(timeStr),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary
+                            )
+                        }
+                    }
                 }
             }
 
-            val availableTags = tags.filter { it.status == TagStatus.ACTIVE || selectedTagIds.contains(it.id) }
-            var tagsExpanded by remember { mutableStateOf(false) }
-            val selectedTagNames = availableTags.filter { selectedTagIds.contains(it.id) }.map { it.name }
-            ExposedDropdownMenuBox(
-                expanded = tagsExpanded,
-                onExpandedChange = { tagsExpanded = !tagsExpanded },
-                modifier = Modifier.fillMaxWidth()
+            // 2-Column Bento Selectors: Account & Category (or From & To Account)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = if (selectedTagNames.isEmpty()) "None selected" else selectedTagNames.joinToString(", "),
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Tags") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = tagsExpanded) },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                )
-                ExposedDropdownMenu(
-                    expanded = tagsExpanded,
-                    onDismissRequest = { tagsExpanded = false }
+                UrpBentoCard(
+                    modifier = Modifier.weight(1f),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(14.dp),
+                    onClick = { showAccountSheet = true }
                 ) {
-                    if (availableTags.isEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("No tags available", color = colors.textMuted) },
-                            onClick = { tagsExpanded = false }
+                    Text(
+                        if (txType == TransactionType.TRANSFER) "From Account" else "Account",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            selectedAccount?.name ?: "Select",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                    } else {
-                        availableTags.forEach { tag ->
-                            val isSelected = selectedTagIds.contains(tag.id)
-                            val dotColor = parseHexColor(tag.color, colors.primary)
-                            DropdownMenuItem(
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                if (txType == TransactionType.TRANSFER) {
+                    UrpBentoCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = { showToAccountSheet = true }
+                    ) {
+                        Text(
+                            "To Account",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                selectedToAccount?.name ?: "Select",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                } else {
+                    UrpBentoCard(
+                        modifier = Modifier.weight(1f),
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(14.dp),
+                        onClick = { showCategorySheet = true }
+                    ) {
+                        Text(
+                            "Category",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                selectedCategory?.name ?: "Uncategorized",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+
+            // Unified Payee & Note Card
+            UrpBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Payee / Merchant", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = payee,
+                            onValueChange = { payee = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { payeeFocused = it.isFocused },
+                            decorationBox = { inner ->
+                                if (payee.isEmpty()) {
+                                    Text("e.g. Grocery, Uber, Landlord", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                        if (payeeFocused && payeeSuggestions.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                payeeSuggestions.forEach { suggestion ->
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(colors.cardSurfaceSubtle)
+                                            .border(1.dp, colors.cardBorder, CircleShape)
+                                            .clickable { payee = suggestion }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
                                     ) {
-                                        Checkbox(
-                                            checked = isSelected,
-                                            onCheckedChange = null
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .clip(CircleShape)
-                                                .background(dotColor)
-                                        )
-                                        Text(
-                                            tag.name,
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                            color = colors.textPrimary
-                                        )
-                                    }
-                                },
-                                onClick = {
-                                    selectedTagIds = if (isSelected) {
-                                        selectedTagIds - tag.id
-                                    } else {
-                                        selectedTagIds + tag.id
+                                        Text(suggestion, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                                     }
                                 }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = colors.cardBorder)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Note", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        BasicTextField(
+                            value = note,
+                            onValueChange = { note = it },
+                            maxLines = 3,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+                            cursorBrush = SolidColor(colors.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                            decorationBox = { inner ->
+                                if (note.isEmpty()) {
+                                    Text("Add optional note...", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                                }
+                                inner()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Compact Parameters Row: Payment Method, Warranty, Tags
+            UrpBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Payment Method Pill
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .clickable { showPaymentMethodSheet = true }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            paymentType.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    // Warranty Pill (Expense only)
+                    if (txType == TransactionType.EXPENSE) {
+                        val wMonths = warrantyStr.toIntOrNull() ?: 0
+                        val wLabel = if (wMonths > 0) "${wMonths}m warranty" else "Warranty"
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (wMonths > 0) colors.infoSubtle else colors.cardSurfaceSubtle)
+                                .border(1.dp, if (wMonths > 0) colors.info.copy(alpha = 0.35f) else colors.cardBorder, CircleShape)
+                                .clickable { showWarrantySheet = true }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                wLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (wMonths > 0) colors.info else colors.textSecondary
+                            )
+                        }
+                    }
+
+                    // Selected Tag Pills
+                    selectedTags.forEach { tag ->
+                        val tColor = parseHexColor(tag.color, colors.primary)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(tColor.copy(alpha = 0.14f))
+                                .border(1.dp, tColor.copy(alpha = 0.35f), CircleShape)
+                                .clickable { showTagsSheet = true }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                "#${tag.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tColor
+                            )
+                        }
+                    }
+
+                    // + Tags Pill
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .clickable { showTagsSheet = true }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                            Text(
+                                if (selectedTags.isEmpty()) "Tags" else "Edit",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary
                             )
                         }
                     }
@@ -1030,56 +1344,258 @@ fun TransactionFormModal(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        val resolvedAmount = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: 0.0
-        UrpModalActionBar(
-            saveLabel = if (existing == null) "Add Transaction" else "Update Transaction",
-            saveEnabled = resolvedAmount > 0.0 && accountId.isNotBlank(),
-            onSave = {
-                val amt = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: return@UrpModalActionBar
-                if (amt <= 0.0 || accountId.isBlank()) return@UrpModalActionBar
-                val warranty = if (txType == TransactionType.EXPENSE) (warrantyStr.toIntOrNull() ?: 0).coerceAtLeast(0) else 0
-                onSave(
-                    accountId,
-                    if (txType == TransactionType.TRANSFER) toAccountId.takeIf { it.isNotBlank() } else null,
-                    if (txType == TransactionType.TRANSFER) null else categoryId,
-                    txType,
-                    amt,
-                    dateStr,
-                    timeStr.takeIf { it.isNotBlank() },
-                    payee.takeIf { it.isNotBlank() },
-                    note.takeIf { it.isNotBlank() },
-                    paymentType,
-                    status,
-                    warranty,
-                    selectedTagIds
+        Spacer(Modifier.height(12.dp))
+
+        // Primary CTA: Full-width invertedSurface pill button
+        val canSave = resolvedAmount > 0.0 && accountId.isNotBlank()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(CircleShape)
+                .background(if (canSave) colors.invertedSurface else colors.cardSurfaceSubtle)
+                .clickable(enabled = canSave) {
+                    val amt = evaluateAmountExpression(amountStr)?.toDoubleOrNull() ?: return@clickable
+                    if (amt <= 0.0 || accountId.isBlank()) return@clickable
+                    val warranty = if (txType == TransactionType.EXPENSE) (warrantyStr.toIntOrNull() ?: 0).coerceAtLeast(0) else 0
+                    onSave(
+                        accountId,
+                        if (txType == TransactionType.TRANSFER) toAccountId.takeIf { it.isNotBlank() } else null,
+                        if (txType == TransactionType.TRANSFER) null else categoryId,
+                        txType,
+                        amt,
+                        dateStr,
+                        timeStr.takeIf { it.isNotBlank() },
+                        payee.takeIf { it.isNotBlank() },
+                        note.takeIf { it.isNotBlank() },
+                        paymentType,
+                        status,
+                        warranty,
+                        selectedTagIds
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (existing == null) "Add Transaction" else "Update Transaction",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (canSave) colors.onInvertedSurface else colors.textMuted
+            )
+        }
+    }
+
+    // Bottom Sheets
+    if (showDialerSheet) {
+        ArithmeticDialerSheet(
+            initialAmount = amountStr,
+            currencyCode = accCurrency,
+            title = "Transaction Amount",
+            onDismiss = { showDialerSheet = false },
+            onDone = { res ->
+                amountStr = res
+                showDialerSheet = false
+            }
+        )
+    }
+
+    if (showDateTimeSheet) {
+        CalendarDateTimeSheet(
+            initialIsoDate = dateStr,
+            initialTime24 = timeStr,
+            showTimePicker = true,
+            onDismiss = { showDateTimeSheet = false },
+            onApply = { pickedDate, pickedTime ->
+                dateStr = pickedDate
+                timeStr = pickedTime
+                showDateTimeSheet = false
+            }
+        )
+    }
+
+    if (showAccountSheet) {
+        UrpPickerSheet(
+            title = if (txType == TransactionType.TRANSFER) "From Account" else "Select Account",
+            options = accounts.map { acc ->
+                PickerOption(
+                    value = acc.id,
+                    title = acc.name,
+                    subtitle = "${acc.accountType.displayName} • ${CurrencyManager.formatCurrency(acc.balance, acc.currency, false)}",
+                    badgeColor = parseHexColor(acc.color, colors.primary)
                 )
             },
-            onDelete = onDelete
+            selectedValue = accountId,
+            onSelect = { accountId = it },
+            onDismiss = { showAccountSheet = false }
         )
     }
 
-    if (showDatePicker) {
-        UrpDatePickerDialog(
-            initialIsoDate = dateStr,
-            dateFormat = dateFormat,
-            onDismiss = { showDatePicker = false },
-            onConfirm = { picked ->
-                dateStr = picked
-                showDatePicker = false
+    if (showToAccountSheet) {
+        UrpPickerSheet(
+            title = "To Account",
+            options = accounts.filter { it.id != accountId }.map { acc ->
+                PickerOption(
+                    value = acc.id,
+                    title = acc.name,
+                    subtitle = "${acc.accountType.displayName} • ${CurrencyManager.formatCurrency(acc.balance, acc.currency, false)}",
+                    badgeColor = parseHexColor(acc.color, colors.info)
+                )
+            },
+            selectedValue = toAccountId,
+            onSelect = { toAccountId = it },
+            onDismiss = { showToAccountSheet = false }
+        )
+    }
+
+    if (showCategorySheet) {
+        UrpPickerSheet(
+            title = "Select Category",
+            options = listOf(PickerOption<String?>(null, "Uncategorized", null, colors.textMuted)) +
+                filteredCats.map { cat ->
+                    PickerOption<String?>(
+                        value = cat.id,
+                        title = cat.name,
+                        badgeColor = parseHexColor(cat.color, colors.primary)
+                    )
+                },
+            selectedValue = categoryId,
+            onSelect = { categoryId = it },
+            onDismiss = { showCategorySheet = false }
+        )
+    }
+
+    if (showPaymentMethodSheet) {
+        UrpPickerSheet(
+            title = "Payment Method",
+            options = PaymentType.entries.map { PickerOption(it, it.displayName) },
+            selectedValue = paymentType,
+            onSelect = { paymentType = it },
+            onDismiss = { showPaymentMethodSheet = false }
+        )
+    }
+
+    if (showWarrantySheet) {
+        val warrantyOptions = listOf(
+            PickerOption("0", "No Warranty"),
+            PickerOption("3", "3 Months"),
+            PickerOption("6", "6 Months"),
+            PickerOption("12", "12 Months (1 Year)"),
+            PickerOption("24", "24 Months (2 Years)"),
+            PickerOption("36", "36 Months (3 Years)"),
+            PickerOption("60", "60 Months (5 Years)"),
+            PickerOption("custom", "Custom Months...")
+        )
+        UrpPickerSheet(
+            title = "Warranty Period",
+            options = warrantyOptions,
+            selectedValue = warrantyStr.ifBlank { "0" },
+            onSelect = { sel ->
+                if (sel == "custom") {
+                    showCustomWarrantyDialog = true
+                } else {
+                    warrantyStr = if (sel == "0") "" else sel
+                }
+            },
+            onDismiss = { showWarrantySheet = false }
+        )
+    }
+
+    if (showCustomWarrantyDialog) {
+        var tempMonths by remember { mutableStateOf(warrantyStr) }
+        AlertDialog(
+            onDismissRequest = { showCustomWarrantyDialog = false },
+            containerColor = colors.cardSurface,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Custom Warranty", fontWeight = FontWeight.Bold, color = colors.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = tempMonths,
+                    onValueChange = { v -> tempMonths = v.filter { it.isDigit() } },
+                    label = { Text("Months") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        warrantyStr = tempMonths
+                        showCustomWarrantyDialog = false
+                    },
+                    shape = CircleShape
+                ) { Text("Apply") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomWarrantyDialog = false }) { Text("Cancel") }
             }
         )
     }
 
-    if (showTimePicker) {
-        UrpTimePickerDialog(
-            initialTime = timeStr,
-            onDismiss = { showTimePicker = false },
-            onConfirm = { picked ->
-                timeStr = picked
-                showTimePicker = false
+    if (showTagsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showTagsSheet = false },
+            containerColor = colors.cardSurface,
+            contentColor = colors.textPrimary,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.cardBorder) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Select Tags", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { showTagsSheet = false }) {
+                        Text("Done", fontWeight = FontWeight.Bold, color = colors.primary)
+                    }
+                }
+                if (availableTags.isEmpty()) {
+                    Text("No tags created yet.", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        availableTags.forEach { tag ->
+                            val isSelected = selectedTagIds.contains(tag.id)
+                            val dotColor = parseHexColor(tag.color, colors.primary)
+                            Row(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) dotColor.copy(alpha = 0.18f) else colors.cardSurfaceSubtle)
+                                    .border(1.dp, if (isSelected) dotColor else colors.cardBorder, CircleShape)
+                                    .clickable {
+                                        selectedTagIds = if (isSelected) selectedTagIds - tag.id else selectedTagIds + tag.id
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                                Text(
+                                    "#${tag.name}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) dotColor else colors.textPrimary
+                                )
+                                if (isSelected) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = dotColor, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        )
+        }
     }
 }
 
@@ -1118,5 +1634,39 @@ fun DropdownSelector(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LedgerFilterChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (active) colors.invertedSurface else colors.cardSurface)
+            .border(1.dp, if (active) colors.invertedSurface else colors.cardBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            color = if (active) colors.onInvertedSurface else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Icon(
+            Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = if (active) colors.onInvertedSurface else colors.textMuted,
+            modifier = Modifier.size(14.dp)
+        )
     }
 }

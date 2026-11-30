@@ -5,15 +5,24 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.Image
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,43 +31,31 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Label
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Dashboard
-import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.Handshake
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -66,44 +63,41 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import io.github.search4asraful.urpwallet.data.model.CreateTransactionInput
+import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.MainViewModel
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
+import io.github.search4asraful.urpwallet.ui.components.LocalPrivacyMode
 import io.github.search4asraful.urpwallet.ui.components.PinLockOverlay
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHost
 import io.github.search4asraful.urpwallet.ui.screens.AccountsScreen
-import io.github.search4asraful.urpwallet.ui.screens.BillsScreen
-import io.github.search4asraful.urpwallet.ui.screens.BudgetsScreen
 import io.github.search4asraful.urpwallet.ui.screens.CategoriesScreen
 import io.github.search4asraful.urpwallet.ui.screens.DashboardScreen
-import io.github.search4asraful.urpwallet.ui.screens.DebtsScreen
-import io.github.search4asraful.urpwallet.ui.screens.GoalsScreen
+import io.github.search4asraful.urpwallet.ui.screens.MoreDestination
+import io.github.search4asraful.urpwallet.ui.screens.MoreHubScreen
+import io.github.search4asraful.urpwallet.ui.screens.PlanScreen
+import io.github.search4asraful.urpwallet.ui.screens.PlanSubTab
 import io.github.search4asraful.urpwallet.ui.screens.ReportsScreen
 import io.github.search4asraful.urpwallet.ui.screens.SettingsScreen
 import io.github.search4asraful.urpwallet.ui.screens.ShoppingListScreen
@@ -112,7 +106,6 @@ import io.github.search4asraful.urpwallet.ui.screens.TransactionFormModal
 import io.github.search4asraful.urpwallet.ui.screens.TransactionsScreen
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.UrpWalletTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -191,28 +184,33 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private data class DrawerNavItem(
-    val id: Int,
-    val label: String,
-    val icon: ImageVector,
-    val iconColor: Color
-)
+private enum class MainTab(val label: String, val icon: ImageVector) {
+    HOME("Home", Icons.Default.Dashboard),
+    LEDGER("Ledger", Icons.AutoMirrored.Filled.ReceiptLong),
+    PLAN("Plan", Icons.Default.TrackChanges),
+    MORE("More", Icons.Default.GridView)
+}
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun MainAppShell(viewModel: MainViewModel) {
     val state by viewModel.uiState.collectAsState()
     val colors = LocalUrpColors.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
 
-    // 0:Dash, 1:Tx, 2:Budgets, 3:Bills, 4:Accounts, 5:Debts, 6:Reports, 7:Settings, 8:Categories
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember { mutableStateOf(MainTab.HOME) }
+    var planSubTab by remember { mutableStateOf(PlanSubTab.BUDGETS) }
+    var moreSubScreen by remember { mutableStateOf<MoreDestination?>(null) }
+
     var showQuickAddTx by remember { mutableStateOf(false) }
     var quickAddInitialType by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var showFabSpeedDial by remember { mutableStateOf(false) }
     var editingDashboardTx by remember { mutableStateOf<TransactionWithDetails?>(null) }
     var deletingDashboardTx by remember { mutableStateOf<TransactionWithDetails?>(null) }
+
+    BackHandler(enabled = activeTab == MainTab.MORE && moreSubScreen != null) {
+        moreSubScreen = null
+    }
 
     LaunchedEffect(state.toast) {
         state.toast?.let { t ->
@@ -221,403 +219,478 @@ fun MainAppShell(viewModel: MainViewModel) {
         }
     }
 
-    val navItems = remember {
-        listOf(
-            DrawerNavItem(0, "Home", Icons.Default.Dashboard, Color(0xFF10B981)),
-            DrawerNavItem(1, "Ledger", Icons.AutoMirrored.Filled.ReceiptLong, Color(0xFF3B82F6)),
-            DrawerNavItem(4, "Accounts", Icons.Default.AccountBalanceWallet, Color(0xFF06B6D4)),
-            DrawerNavItem(2, "Budgets", Icons.Default.TrackChanges, Color(0xFFF59E0B)),
-            DrawerNavItem(3, "Bills & Subscriptions", Icons.Default.EventRepeat, Color(0xFF8B5CF6)),
-            DrawerNavItem(5, "Debts & Loans", Icons.Default.Handshake, Color(0xFFEC4899)),
-            DrawerNavItem(10, "Goals", Icons.Default.Flag, Color(0xFF14B8A6)),
-            DrawerNavItem(11, "Shopping List", Icons.Default.ShoppingCart, Color(0xFFF97316)),
-            DrawerNavItem(6, "Reports", Icons.Default.BarChart, Color(0xFF6366F1)),
-            DrawerNavItem(8, "Categories", Icons.Default.Category, Color(0xFFF43F5E)),
-            DrawerNavItem(9, "Tags", Icons.AutoMirrored.Filled.Label, Color(0xFF22C55E)),
-            DrawerNavItem(7, "Settings", Icons.Default.Settings, Color(0xFF64748B))
-        )
+    fun navigateToLedger(filter: TransactionFilter = TransactionFilter()) {
+        viewModel.updateTxFilter(filter)
+        moreSubScreen = null
+        activeTab = MainTab.LEDGER
     }
 
-    val tabTitle = when (activeTab) {
-        0 -> "UrpWallet"
-        1 -> "Transactions"
-        2 -> "Budgets"
-        3 -> "Bills & Subscriptions"
-        4 -> "Accounts"
-        5 -> "Debts & Loans"
-        6 -> "Reports"
-        7 -> "Settings"
-        8 -> "Categories"
-        9 -> "Tags"
-        10 -> "Goals"
-        11 -> "Shopping List"
-        else -> "UrpWallet"
+    val topBarTitle = when (activeTab) {
+        MainTab.HOME -> "UrpWallet"
+        MainTab.LEDGER -> "Ledger"
+        MainTab.PLAN -> "Plan"
+        MainTab.MORE -> moreSubScreen?.title ?: "More"
     }
 
-    UrpModalHost {
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            val uriHandler = LocalUriHandler.current
-            ModalDrawerSheet(
-                drawerContainerColor = colors.surface,
-                drawerContentColor = colors.textPrimary,
-                modifier = Modifier.width(276.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalPrivacyMode provides state.privacyMode) {
+        UrpModalHost {
+            Box(modifier = Modifier.fillMaxSize().background(colors.canvas)) {
+                Scaffold(
+                    containerColor = colors.canvas,
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier.padding(bottom = 84.dp)
+                        ) { data ->
+                            Snackbar(
+                                snackbarData = data,
+                                shape = RoundedCornerShape(16.dp),
+                                containerColor = colors.invertedSurface,
+                                contentColor = colors.onInvertedSurface
+                            )
+                        }
+                    },
+                    topBar = {
+                        Column {
+                            TopAppBar(
+                                navigationIcon = {
+                                    if (activeTab == MainTab.MORE && moreSubScreen != null) {
+                                        IconButton(onClick = { moreSubScreen = null }) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.ArrowBack,
+                                                contentDescription = "Back",
+                                                tint = colors.textPrimary
+                                            )
+                                        }
+                                    }
+                                },
+                                title = {
+                                    Text(
+                                        topBarTitle,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = colors.textPrimary
+                                    )
+                                },
+                                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.canvas),
+                                actions = {
+                                    IconButton(onClick = viewModel::togglePrivacyMode) {
+                                        Icon(
+                                            imageVector = if (state.privacyMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                            contentDescription = "Toggle privacy mode",
+                                            tint = if (state.privacyMode) colors.primary else colors.textSecondary
+                                        )
+                                    }
+                                    if (state.pinEnabled) {
+                                        IconButton(onClick = viewModel::lockApp) {
+                                            Icon(Icons.Default.Lock, contentDescription = "Lock app", tint = colors.textSecondary)
+                                        }
+                                    }
+                                }
+                            )
+                            HorizontalDivider(thickness = 1.dp, color = colors.cardBorder)
+                        }
+                    }
+                ) { padding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = padding.calculateTopPadding())
+                    ) {
+                        when (activeTab) {
+                            MainTab.HOME -> DashboardScreen(
+                                state = state,
+                                onQuickAddTransaction = { type ->
+                                    quickAddInitialType = type
+                                    showQuickAddTx = true
+                                },
+                                onEditTransaction = { item -> editingDashboardTx = item },
+                                onNavigateToTransactions = { navigateToLedger(TransactionFilter()) },
+                                onNavigateToBills = {
+                                    planSubTab = PlanSubTab.BILLS
+                                    activeTab = MainTab.PLAN
+                                },
+                                onNavigateToBudgets = {
+                                    planSubTab = PlanSubTab.BUDGETS
+                                    activeTab = MainTab.PLAN
+                                },
+                                onPayBill = viewModel::payBillNow,
+                                onSettleOverdue = viewModel::settleBillOverdue,
+                                onSeedDemo = viewModel::resetAndSeedDemoData
+                            )
+                            MainTab.LEDGER -> TransactionsScreen(
+                                state = state,
+                                onFilterChange = viewModel::updateTxFilter,
+                                onCreateTransaction = viewModel::createTransaction,
+                                onUpdateTransaction = viewModel::updateTransaction,
+                                onDeleteTransaction = viewModel::deleteTransaction,
+                                onDeleteBulk = viewModel::deleteTransactionsBulk,
+                                showAddSheet = showQuickAddTx,
+                                initialTxType = quickAddInitialType,
+                                onDismissAddSheet = { showQuickAddTx = false }
+                            )
+                            MainTab.PLAN -> PlanScreen(
+                                state = state,
+                                selectedSubTab = planSubTab,
+                                onSelectSubTab = { planSubTab = it },
+                                onDrillDownToLedger = { filter -> navigateToLedger(filter) },
+                                onCreateBudget = viewModel::createBudget,
+                                onUpdateBudget = viewModel::updateBudget,
+                                onDeleteBudget = viewModel::deleteBudget,
+                                onCreateBill = viewModel::createBill,
+                                onUpdateBill = viewModel::updateBill,
+                                onDeleteBill = viewModel::deleteBill,
+                                onPayBill = viewModel::payBillNow,
+                                onSettleOverdue = viewModel::settleBillOverdue,
+                                onCreateGoal = viewModel::createGoal,
+                                onUpdateGoal = viewModel::updateGoal,
+                                onAddGoalContribution = viewModel::addGoalContribution,
+                                onDeleteGoal = viewModel::deleteGoal,
+                                onCreateDebt = viewModel::createDebt,
+                                onUpdateDebt = viewModel::updateDebt,
+                                onDeleteDebt = viewModel::deleteDebt,
+                                onRecordDebtPayment = viewModel::recordDebtPayment
+                            )
+                            MainTab.MORE -> when (moreSubScreen) {
+                                null -> MoreHubScreen(
+                                    state = state,
+                                    onNavigate = { dest -> moreSubScreen = dest }
+                                )
+                                MoreDestination.ACCOUNTS -> AccountsScreen(
+                                    state = state,
+                                    onCreateAccount = viewModel::createAccount,
+                                    onUpdateAccount = viewModel::updateAccount,
+                                    onDeleteAccount = viewModel::deleteAccount
+                                )
+                                MoreDestination.REPORTS -> ReportsScreen(
+                                    state = state,
+                                    onMonthChange = viewModel::setReportMonth,
+                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                )
+                                MoreDestination.SHOPPING -> ShoppingListScreen(
+                                    state = state,
+                                    onCreateItem = viewModel::createShoppingItem,
+                                    onUpdateItem = viewModel::updateShoppingItem,
+                                    onToggleChecked = viewModel::toggleShoppingItem,
+                                    onDeleteItem = viewModel::deleteShoppingItem,
+                                    onClearChecked = viewModel::clearCheckedShoppingItems
+                                )
+                                MoreDestination.CATEGORIES -> CategoriesScreen(
+                                    state = state,
+                                    onCreateCategory = viewModel::createCategory,
+                                    onUpdateCategory = viewModel::updateCategory,
+                                    onDeleteCategory = viewModel::deleteCategory,
+                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                )
+                                MoreDestination.TAGS -> TagsScreen(
+                                    state = state,
+                                    onCreateTag = viewModel::createTag,
+                                    onUpdateTag = viewModel::updateTag,
+                                    onDeleteTag = viewModel::deleteTag,
+                                    onDrillDownToLedger = { filter -> navigateToLedger(filter) }
+                                )
+                                MoreDestination.SETTINGS -> SettingsScreen(
+                                    state = state,
+                                    onSetTheme = viewModel::setThemeMode,
+                                    onSetCurrency = viewModel::setBaseCurrency,
+                                    onSetDateFormat = viewModel::setDateFormat,
+                                    onSetPin = viewModel::setMasterPin,
+                                    onDisablePin = viewModel::disableMasterPin,
+                                    onSetScreenSecurity = viewModel::setScreenSecurity,
+                                    onSetAutoLockOnBackground = viewModel::setAutoLockOnBackground,
+                                    onSetAutoLockDelay = viewModel::setAutoLockDelay,
+                                    onExportJson = viewModel::exportJsonToUri,
+                                    onImportJson = viewModel::importJsonFromUri,
+                                    onExportCsv = viewModel::exportCsvToUri,
+                                    onExportDb = viewModel::exportDbToUri,
+                                    onImportDb = viewModel::importDbFromUri,
+                                    onSaveGDrive = viewModel::saveGDriveConfig,
+                                    onCompleteGDriveOAuth = viewModel::completeGDriveOAuth,
+                                    onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
+                                    onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
+                                    onRestoreGDrive = viewModel::restoreGDriveBackup,
+                                    onDeleteGDrive = viewModel::deleteGDriveBackup,
+                                    onDisconnectGDrive = viewModel::disconnectGDrive,
+                                    onCheckForUpdates = viewModel::checkForUpdates,
+                                    onDismissUpdateDialog = viewModel::dismissUpdateDialog,
+                                    onResetDemo = viewModel::resetAndSeedDemoData
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Speed-dial backdrop & menu
+                AnimatedVisibility(
+                    visible = showFabSpeedDial,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { showFabSpeedDial = false }
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showFabSpeedDial,
+                    enter = fadeIn() + slideInVertically { it / 3 },
+                    exit = fadeOut() + slideOutVertically { it / 3 },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 84.dp)
+                ) {
                     Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SpeedDialPill(
+                            label = "Expense",
+                            icon = Icons.Default.ArrowUpward,
+                            tint = colors.danger,
+                            onClick = {
+                                showFabSpeedDial = false
+                                quickAddInitialType = TransactionType.EXPENSE
+                                showQuickAddTx = true
+                            }
+                        )
+                        SpeedDialPill(
+                            label = "Income",
+                            icon = Icons.Default.ArrowDownward,
+                            tint = colors.primary,
+                            onClick = {
+                                showFabSpeedDial = false
+                                quickAddInitialType = TransactionType.INCOME
+                                showQuickAddTx = true
+                            }
+                        )
+                        SpeedDialPill(
+                            label = "Transfer",
+                            icon = Icons.Default.SwapHoriz,
+                            tint = colors.info,
+                            onClick = {
+                                showFabSpeedDial = false
+                                quickAddInitialType = TransactionType.TRANSFER
+                                showQuickAddTx = true
+                            }
+                        )
+                        SpeedDialPill(
+                            label = "Shopping Item",
+                            icon = Icons.Default.ShoppingCart,
+                            tint = colors.warning,
+                            onClick = {
+                                showFabSpeedDial = false
+                                activeTab = MainTab.MORE
+                                moreSubScreen = MoreDestination.SHOPPING
+                            }
+                        )
+                    }
+                }
+
+                // Floating Matte Pill Bottom Bar + Docked Circular '+' Quick-Add FAB
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(vertical = 10.dp)
+                            .clip(CircleShape)
+                            .background(colors.cardSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-                            Image(
-                                painter = painterResource(id = R.drawable.app_logo),
-                                contentDescription = "UrpWallet",
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text("UrpWallet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
-                            Spacer(Modifier.height(2.dp))
-                            Text("Local-first Finance Tracker", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = colors.border)
-                        navItems.forEach { item ->
-                            val selected = activeTab == item.id
+                        MainTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 2.dp)
-                                    .height(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) item.iconColor.copy(alpha = 0.14f) else Color.Transparent)
+                                    .then(if (selected) Modifier.weight(1.35f) else Modifier.weight(1f))
+                                    .clip(CircleShape)
+                                    .background(if (selected) colors.invertedSurface else Color.Transparent)
                                     .clickable {
-                                        activeTab = item.id
-                                        scope.launch { drawerState.close() }
+                                        if (tab == MainTab.MORE && activeTab == MainTab.MORE) {
+                                            moreSubScreen = null
+                                        }
+                                        activeTab = tab
                                     }
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    .padding(vertical = 10.dp, horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(item.iconColor.copy(alpha = if (selected) 0.22f else 0.14f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = item.icon,
-                                        contentDescription = null,
-                                        tint = item.iconColor,
-                                        modifier = Modifier.size(17.dp)
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tab.label,
+                                    tint = if (selected) colors.onInvertedSurface else colors.textMuted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                if (selected) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onInvertedSurface,
+                                        maxLines = 1
                                     )
                                 }
-                                Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) colors.textPrimary else colors.textSecondary
-                                )
                             }
                         }
                     }
-                    HorizontalDivider(color = colors.border)
-                    Column(
+
+                    // Docked Circular '+' Quick-Add FAB (Tap = New Tx, Long-press = Speed-Dial)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(colors.invertedSurface)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .combinedClickable(
+                                onClick = {
+                                    quickAddInitialType = TransactionType.EXPENSE
+                                    showQuickAddTx = true
+                                },
+                                onLongClick = { showFabSpeedDial = true }
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Created by Asraful",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
-                        )
-                        Text(
-                            text = "github.com/search4asraful",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.primary,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.clickable {
-                                runCatching { uriHandler.openUri("https://github.com/search4asraful") }
-                            }
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = "Quick Add",
+                            tint = colors.onInvertedSurface,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
             }
-        }
-    ) {
-        Scaffold(
-            containerColor = colors.background,
-            snackbarHost = {
-                SnackbarHost(snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        shape = RoundedCornerShape(14.dp),
-                        containerColor = colors.surfaceHover,
-                        contentColor = colors.textPrimary
-                    )
+
+            if (activeTab != MainTab.LEDGER && (showQuickAddTx || editingDashboardTx != null)) {
+                val knownPayees = remember(state.transactions) {
+                    state.transactions.mapNotNull { it.transaction.payee?.trim()?.takeIf { p -> p.isNotEmpty() } }
+                        .distinct()
+                        .sorted()
                 }
-            },
-            topBar = {
-                Column {
-                    TopAppBar(
-                        navigationIcon = {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Default.Menu, contentDescription = "Open menu", tint = colors.textPrimary)
-                            }
-                        },
-                        title = {
-                            Text(
-                                tabTitle,
-                                fontWeight = FontWeight.Bold,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.textPrimary
-                            )
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
-                        actions = {
-                            IconButton(onClick = viewModel::togglePrivacyMode) {
-                                Icon(
-                                    imageVector = if (state.privacyMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = "Toggle privacy mode",
-                                    tint = if (state.privacyMode) colors.primary else colors.textSecondary
+                TransactionFormModal(
+                    existing = editingDashboardTx,
+                    initialType = quickAddInitialType,
+                    accounts = state.accounts.filter { !it.isArchived },
+                    categories = state.categories,
+                    tags = state.tags,
+                    knownPayees = knownPayees,
+                    dateFormat = state.dateFormat,
+                    onDismiss = {
+                        showQuickAddTx = false
+                        editingDashboardTx = null
+                    },
+                    onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status, warrantyInMonth, tagIds ->
+                        val cur = editingDashboardTx
+                        if (cur == null) {
+                            viewModel.createTransaction(
+                                CreateTransactionInput(
+                                    accountId = accountId,
+                                    toAccountId = toAccountId,
+                                    categoryId = categoryId,
+                                    txType = txType,
+                                    amount = amount,
+                                    date = date,
+                                    time = time,
+                                    payee = payee,
+                                    note = note,
+                                    paymentType = paymentType,
+                                    status = status,
+                                    warrantyInMonth = warrantyInMonth,
+                                    tagIds = tagIds
                                 )
-                            }
-                            if (state.pinEnabled) {
-                                IconButton(onClick = viewModel::lockApp) {
-                                    Icon(Icons.Default.Lock, contentDescription = "Lock app", tint = colors.textSecondary)
-                                }
-                            }
+                            )
+                        } else {
+                            viewModel.updateTransaction(
+                                cur.transaction.id,
+                                UpdateTransactionInput(
+                                    accountId = accountId,
+                                    toAccountId = toAccountId,
+                                    updateToAccountId = true,
+                                    categoryId = categoryId,
+                                    updateCategoryId = true,
+                                    txType = txType,
+                                    amount = amount,
+                                    date = date,
+                                    time = time,
+                                    updateTime = true,
+                                    payee = payee,
+                                    updatePayee = true,
+                                    note = note,
+                                    updateNote = true,
+                                    paymentType = paymentType,
+                                    status = status,
+                                    warrantyInMonth = warrantyInMonth,
+                                    tagIds = tagIds
+                                )
+                            )
                         }
-                    )
-                    HorizontalDivider(thickness = 1.dp, color = colors.border)
-                }
-            },
-            floatingActionButtonPosition = FabPosition.Center,
-            floatingActionButton = {
-                if (activeTab == 0 || activeTab == 1) {
-                    FloatingActionButton(
-                        onClick = {
-                            quickAddInitialType = TransactionType.EXPENSE
-                            showQuickAddTx = true
-                        },
-                        containerColor = colors.primary,
-                        contentColor = Color(0xFFF1F5F9),
-                        shape = CircleShape
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Transaction")
+                        showQuickAddTx = false
+                        editingDashboardTx = null
+                    },
+                    onDelete = editingDashboardTx?.let { item ->
+                        {
+                            deletingDashboardTx = item
+                            editingDashboardTx = null
+                        }
                     }
-                }
+                )
             }
-        ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                when (activeTab) {
-                    0 -> DashboardScreen(
-                        state = state,
-                        onQuickAddTransaction = { type ->
-                            quickAddInitialType = type
-                            showQuickAddTx = true
-                        },
-                        onEditTransaction = { item -> editingDashboardTx = item },
-                        onNavigateToTransactions = { activeTab = 1 },
-                        onNavigateToBills = { activeTab = 3 },
-                        onNavigateToBudgets = { activeTab = 2 },
-                        onPayBill = viewModel::payBillNow,
-                        onSettleOverdue = viewModel::settleBillOverdue,
-                        onSeedDemo = viewModel::resetAndSeedDemoData
-                    )
-                    1 -> TransactionsScreen(
-                        state = state,
-                        onFilterChange = viewModel::updateTxFilter,
-                        onCreateTransaction = viewModel::createTransaction,
-                        onUpdateTransaction = viewModel::updateTransaction,
-                        onDeleteTransaction = viewModel::deleteTransaction,
-                        onDeleteBulk = viewModel::deleteTransactionsBulk,
-                        showAddSheet = showQuickAddTx,
-                        initialTxType = quickAddInitialType,
-                        onDismissAddSheet = { showQuickAddTx = false }
-                    )
-                    2 -> BudgetsScreen(
-                        state = state,
-                        onCreateBudget = viewModel::createBudget,
-                        onUpdateBudget = viewModel::updateBudget,
-                        onDeleteBudget = viewModel::deleteBudget
-                    )
-                    3 -> BillsScreen(
-                        state = state,
-                        onCreateBill = viewModel::createBill,
-                        onUpdateBill = viewModel::updateBill,
-                        onDeleteBill = viewModel::deleteBill,
-                        onPayBill = viewModel::payBillNow,
-                        onSettleOverdue = viewModel::settleBillOverdue
-                    )
-                    4 -> AccountsScreen(
-                        state = state,
-                        onCreateAccount = viewModel::createAccount,
-                        onUpdateAccount = viewModel::updateAccount,
-                        onDeleteAccount = viewModel::deleteAccount
-                    )
-                    5 -> DebtsScreen(
-                        state = state,
-                        onCreateDebt = viewModel::createDebt,
-                        onUpdateDebt = viewModel::updateDebt,
-                        onDeleteDebt = viewModel::deleteDebt,
-                        onRecordPayment = viewModel::recordDebtPayment
-                    )
-                    6 -> ReportsScreen(
-                        state = state,
-                        onMonthChange = viewModel::setReportMonth
-                    )
-                    7 -> SettingsScreen(
-                        state = state,
-                        onSetTheme = viewModel::setThemeMode,
-                        onSetCurrency = viewModel::setBaseCurrency,
-                        onSetDateFormat = viewModel::setDateFormat,
-                        onSetPin = viewModel::setMasterPin,
-                        onDisablePin = viewModel::disableMasterPin,
-                        onSetScreenSecurity = viewModel::setScreenSecurity,
-                        onSetAutoLockOnBackground = viewModel::setAutoLockOnBackground,
-                        onSetAutoLockDelay = viewModel::setAutoLockDelay,
-                        onExportJson = viewModel::exportJsonToUri,
-                        onImportJson = viewModel::importJsonFromUri,
-                        onExportCsv = viewModel::exportCsvToUri,
-                        onExportDb = viewModel::exportDbToUri,
-                        onImportDb = viewModel::importDbFromUri,
-                        onSaveGDrive = viewModel::saveGDriveConfig,
-                        onCompleteGDriveOAuth = viewModel::completeGDriveOAuth,
-                        onBackupNowGDrive = viewModel::triggerGDriveBackupNow,
-                        onRefreshGDriveBackups = viewModel::refreshGDriveBackups,
-                        onRestoreGDrive = viewModel::restoreGDriveBackup,
-                        onDeleteGDrive = viewModel::deleteGDriveBackup,
-                        onDisconnectGDrive = viewModel::disconnectGDrive,
-                        onCheckForUpdates = viewModel::checkForUpdates,
-                        onDismissUpdateDialog = viewModel::dismissUpdateDialog,
-                        onResetDemo = viewModel::resetAndSeedDemoData
-                    )
-                    8 -> CategoriesScreen(
-                        state = state,
-                        onCreateCategory = viewModel::createCategory,
-                        onUpdateCategory = viewModel::updateCategory,
-                        onDeleteCategory = viewModel::deleteCategory
-                    )
-                    9 -> TagsScreen(
-                        state = state,
-                        onCreateTag = viewModel::createTag,
-                        onUpdateTag = viewModel::updateTag,
-                        onDeleteTag = viewModel::deleteTag
-                    )
-                    10 -> GoalsScreen(
-                        state = state,
-                        onCreateGoal = viewModel::createGoal,
-                        onUpdateGoal = viewModel::updateGoal,
-                        onAddContribution = viewModel::addGoalContribution,
-                        onDeleteGoal = viewModel::deleteGoal
-                    )
-                    11 -> ShoppingListScreen(
-                        state = state,
-                        onCreateItem = viewModel::createShoppingItem,
-                        onUpdateItem = viewModel::updateShoppingItem,
-                        onToggleChecked = viewModel::toggleShoppingItem,
-                        onDeleteItem = viewModel::deleteShoppingItem,
-                        onClearChecked = viewModel::clearCheckedShoppingItems
-                    )
-                }
+
+            deletingDashboardTx?.let { item ->
+                ConfirmDeleteDialog(
+                    title = "Delete Transaction",
+                    message = "Delete this ${item.transaction.txType.displayName.lowercase()} of ${CurrencyManager.formatCurrency(item.transaction.amount, item.transaction.currency, false)}?",
+                    onConfirm = {
+                        viewModel.deleteTransaction(item.transaction.id)
+                        deletingDashboardTx = null
+                    },
+                    onDismiss = { deletingDashboardTx = null }
+                )
             }
         }
     }
+}
 
-    if (activeTab == 0 && (showQuickAddTx || editingDashboardTx != null)) {
-        val knownPayees = remember(state.transactions) {
-            state.transactions.mapNotNull { it.transaction.payee?.trim()?.takeIf { p -> p.isNotEmpty() } }
-                .distinct()
-                .sorted()
-        }
-        TransactionFormModal(
-            existing = editingDashboardTx,
-            initialType = quickAddInitialType,
-            accounts = state.accounts.filter { !it.isArchived },
-            categories = state.categories,
-            tags = state.tags,
-            knownPayees = knownPayees,
-            dateFormat = state.dateFormat,
-            onDismiss = {
-                showQuickAddTx = false
-                editingDashboardTx = null
-            },
-            onSave = { accountId, toAccountId, categoryId, txType, amount, date, time, payee, note, paymentType, status, warrantyInMonth, tagIds ->
-                val cur = editingDashboardTx
-                if (cur == null) {
-                    viewModel.createTransaction(
-                        CreateTransactionInput(
-                            accountId = accountId,
-                            toAccountId = toAccountId,
-                            categoryId = categoryId,
-                            txType = txType,
-                            amount = amount,
-                            date = date,
-                            time = time,
-                            payee = payee,
-                            note = note,
-                            paymentType = paymentType,
-                            status = status,
-                            warrantyInMonth = warrantyInMonth,
-                            tagIds = tagIds
-                        )
-                    )
-                } else {
-                    viewModel.updateTransaction(
-                        cur.transaction.id,
-                        UpdateTransactionInput(
-                            accountId = accountId,
-                            toAccountId = toAccountId,
-                            updateToAccountId = true,
-                            categoryId = categoryId,
-                            updateCategoryId = true,
-                            txType = txType,
-                            amount = amount,
-                            date = date,
-                            time = time,
-                            updateTime = true,
-                            payee = payee,
-                            updatePayee = true,
-                            note = note,
-                            updateNote = true,
-                            paymentType = paymentType,
-                            status = status,
-                            warrantyInMonth = warrantyInMonth,
-                            tagIds = tagIds
-                        )
-                    )
-                }
-                showQuickAddTx = false
-                editingDashboardTx = null
-            },
-            onDelete = editingDashboardTx?.let { item ->
-                {
-                    deletingDashboardTx = item
-                    editingDashboardTx = null
-                }
-            }
+@Composable
+private fun SpeedDialPill(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(colors.cardSurface)
+            .border(1.dp, colors.cardBorder, CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary
         )
-    }
-
-    deletingDashboardTx?.let { item ->
-        ConfirmDeleteDialog(
-            title = "Delete Transaction",
-            message = "Delete this ${item.transaction.txType.displayName.lowercase()} of ${CurrencyManager.formatCurrency(item.transaction.amount, item.transaction.currency, false)}?",
-            onConfirm = {
-                viewModel.deleteTransaction(item.transaction.id)
-                deletingDashboardTx = null
-            },
-            onDismiss = { deletingDashboardTx = null }
-        )
-    }
     }
 }

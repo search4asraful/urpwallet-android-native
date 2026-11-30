@@ -1,6 +1,9 @@
 package io.github.search4asraful.urpwallet.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -51,13 +58,18 @@ import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.EmptyStateCard
+import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
 import io.github.search4asraful.urpwallet.ui.components.UrpAmountInputCard
+import io.github.search4asraful.urpwallet.ui.components.UrpAmountText
+import io.github.search4asraful.urpwallet.ui.components.UrpBentoCard
 import io.github.search4asraful.urpwallet.ui.components.UrpCard
+import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpHeroCard
 import io.github.search4asraful.urpwallet.ui.components.UrpModalActionBar
 import io.github.search4asraful.urpwallet.ui.components.UrpModalHeader
+import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.iconForName
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
@@ -74,31 +86,75 @@ fun AccountsScreen(
     var showAdd by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Account?>(null) }
     var deleting by remember { mutableStateOf<Account?>(null) }
+    var showArchived by remember { mutableStateOf(false) }
 
-    val active = state.accounts.filter { !it.isArchived }
-    val archived = state.accounts.filter { it.isArchived }
+    val active = remember(state.accounts) { state.accounts.filter { !it.isArchived } }
+    val groupedActive = remember(active) { active.groupBy { it.accountType } }
+    val archived = remember(state.accounts) { state.accounts.filter { it.isArchived } }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            UrpHeroCard {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("Total Net Worth", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            CurrencyManager.formatCurrency(state.netWorth, state.baseCurrency, state.privacyMode),
+            UrpBentoCard(
+                cornerRadius = 24.dp,
+                subtleGradient = true,
+                contentPadding = PaddingValues(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Total Net Worth", style = MaterialTheme.typography.labelLarge, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = state.netWorth,
+                            currency = state.baseCurrency,
                             style = UrpTextStyles.amountHero,
                             color = colors.textPrimary
                         )
                     }
-                    Button(onClick = { showAdd = true }, shape = RoundedCornerShape(12.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add", fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.invertedSurface)
+                            .clickable { showAdd = true }
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = colors.onInvertedSurface, modifier = Modifier.size(16.dp))
+                            Text("New", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.onInvertedSurface)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = colors.cardBorder)
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
+                        Text("Assets", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = state.totalAssets,
+                            currency = state.baseCurrency,
+                            style = UrpTextStyles.amountSmall,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.danger))
+                        Text("Liabilities", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        UrpAmountText(
+                            amount = state.totalLiabilities,
+                            currency = state.baseCurrency,
+                            style = UrpTextStyles.amountSmall,
+                            color = colors.textPrimary
+                        )
                     }
                 }
             }
@@ -106,28 +162,70 @@ fun AccountsScreen(
 
         if (state.accounts.isEmpty()) {
             item {
-                EmptyStateCard(
+                UrpEmptyState(
                     icon = Icons.Default.AccountBalanceWallet,
                     title = "No accounts yet",
-                    subtitle = "Add your bank, cash, savings, or credit card accounts."
+                    subtitle = "Add your bank, cash, savings, or credit card accounts.",
+                    ctaLabel = "Add Account",
+                    onCtaClick = { showAdd = true }
                 )
             }
         } else {
-            items(active, key = { it.id }) { acc ->
-                AccountRowCard(acc = acc, privacyMode = state.privacyMode, onClick = { editing = acc })
+            groupedActive.forEach { (type, accs) ->
+                item(key = "group_${type.name}") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            type.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(0.dp)) {
+                            accs.forEachIndexed { idx, acc ->
+                                AccountRowContent(acc = acc, onClick = { editing = acc })
+                                if (idx < accs.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+
             if (archived.isNotEmpty()) {
                 item {
-                    Text(
-                        "Archived",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textMuted,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-                items(archived, key = { it.id }) { acc ->
-                    AccountRowCard(acc = acc, privacyMode = state.privacyMode, onClick = { editing = acc })
+                    UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(0.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showArchived = !showArchived }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Archived (${archived.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.textMuted
+                            )
+                            Icon(
+                                if (showArchived) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = colors.textMuted
+                            )
+                        }
+                        if (showArchived) {
+                            HorizontalDivider(color = colors.cardBorder)
+                            archived.forEachIndexed { idx, acc ->
+                                AccountRowContent(acc = acc, onClick = { editing = acc })
+                                if (idx < archived.lastIndex) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -186,7 +284,7 @@ private fun defaultIconForAccountType(type: AccountType): String = when (type) {
 }
 
 @Composable
-private fun AccountRowCard(acc: Account, privacyMode: Boolean, onClick: () -> Unit) {
+private fun AccountRowContent(acc: Account, onClick: () -> Unit) {
     val colors = LocalUrpColors.current
     val accColor = parseHexColor(acc.color, colors.primary)
     val effectiveIcon = if (acc.icon == "Wallet" && acc.accountType != AccountType.CASH) {
@@ -194,40 +292,51 @@ private fun AccountRowCard(acc: Account, privacyMode: Boolean, onClick: () -> Un
     } else {
         acc.icon
     }
-    UrpCard(onClick = onClick) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(accColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(iconForName(effectiveIcon), contentDescription = null, tint = accColor)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        acc.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (acc.isArchived) colors.textMuted else colors.textPrimary,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                    if (acc.isArchived) {
-                        StatusPill("Archived", colors.textMuted, colors.surfaceSubtle)
-                    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(accColor.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(iconForName(effectiveIcon), contentDescription = null, tint = accColor, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    acc.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (acc.isArchived) colors.textMuted else colors.textPrimary,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
+                if (acc.isArchived) {
+                    StatusPill("Archived", colors.textMuted, colors.cardSurfaceSubtle)
                 }
-                Text("${acc.accountType.displayName} • ${acc.currency}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             Text(
-                CurrencyManager.formatCurrency(acc.balance, acc.currency, privacyMode),
-                style = UrpTextStyles.amountMedium,
-                color = if (acc.balance < 0) colors.danger else colors.textPrimary
+                "${acc.accountType.displayName} • ${acc.currency}",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
         }
+        UrpAmountText(
+            amount = acc.balance,
+            currency = acc.currency,
+            style = UrpTextStyles.amountMedium,
+            color = if (acc.balance < 0) colors.danger else colors.textPrimary
+        )
     }
 }
 
@@ -246,6 +355,7 @@ fun AccountFormModal(
     var balanceStr by remember { mutableStateOf((existing?.balance ?: 0.0).toString()) }
     var color by remember { mutableStateOf(existing?.color ?: "#10B981") }
     var isArchived by remember { mutableStateOf(existing?.isArchived ?: false) }
+    var showCurrencySheet by remember { mutableStateOf(false) }
 
     val colors = LocalUrpColors.current
     UrpFullScreenModal(onDismiss = onDismiss) {
@@ -272,19 +382,61 @@ fun AccountFormModal(
                 accentColor = colors.primary,
                 allowNegative = true
             )
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Account Name") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-            DropdownSelector(
-                label = "Account Type",
-                selectedText = type.displayName,
-                options = AccountType.entries.map { it.dbValue to it.displayName },
-                onSelect = { type = AccountType.fromDb(it) }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Account Name") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
             )
-            DropdownSelector(
-                label = "Currency",
-                selectedText = currency,
-                options = CurrencyManager.SUPPORTED_CURRENCIES.map { it.code to it.label },
-                onSelect = { currency = it }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Account Type", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AccountType.entries.forEach { t ->
+                        val selected = type == t
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (selected) colors.invertedSurface else colors.cardSurface)
+                                .border(1.dp, if (selected) colors.invertedSurface else colors.cardBorder, CircleShape)
+                                .clickable { type = t }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                t.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) colors.onInvertedSurface else colors.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+            UrpBentoCard(
+                cornerRadius = 18.dp,
+                contentPadding = PaddingValues(14.dp),
+                onClick = { showCurrencySheet = true }
+            ) {
+                Text("Currency", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        CurrencyManager.SUPPORTED_CURRENCIES.firstOrNull { it.code == currency }?.label ?: currency,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.textPrimary
+                    )
+                    Icon(Icons.Default.KeyboardArrowDown, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
+                }
+            }
             if (existing != null) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Archived", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
@@ -301,6 +453,16 @@ fun AccountFormModal(
                 if (name.isNotBlank()) onSave(name.trim(), type, currency, bal, color, isArchived)
             },
             onDelete = onDelete
+        )
+    }
+
+    if (showCurrencySheet) {
+        UrpPickerSheet(
+            title = "Account Currency",
+            options = CurrencyManager.SUPPORTED_CURRENCIES.map { PickerOption(it.code, it.code, it.label) },
+            selectedValue = currency,
+            onSelect = { currency = it },
+            onDismiss = { showCurrencySheet = false }
         )
     }
 }
