@@ -11,7 +11,11 @@ import io.github.search4asraful.urpwallet.data.model.UpdateBudgetInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.TemporalAdjusters
 import java.util.UUID
 import kotlin.math.round
 
@@ -100,9 +104,35 @@ class BudgetRepository(private val dbHelper: WalletDbHelper) {
         }
     }
 
-    fun listBudgetsWithProgress(baseCurrency: String? = null): List<BudgetWithProgress> {
+    fun effectiveDateRange(budget: Budget, today: LocalDate = LocalDate.now()): Pair<String, String> =
+        when (budget.period) {
+            BudgetPeriod.MONTHLY -> {
+                val ym = YearMonth.from(today)
+                ym.atDay(1).toString() to ym.atEndOfMonth().toString()
+            }
+            BudgetPeriod.WEEKLY -> {
+                val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                start.toString() to start.plusDays(6).toString()
+            }
+            BudgetPeriod.YEARLY -> {
+                LocalDate.of(today.year, 1, 1).toString() to LocalDate.of(today.year, 12, 31).toString()
+            }
+            BudgetPeriod.ONE_TIME -> budget.startDate to budget.endDate
+        }
+
+    fun listBudgetsWithProgress(
+        baseCurrency: String? = null,
+        today: LocalDate = LocalDate.now()
+    ): List<BudgetWithProgress> {
         val db = dbHelper.readableDatabase
-        val budgets = listBudgets()
+        val budgets = listBudgets().map { b ->
+            val (effStart, effEnd) = effectiveDateRange(b, today)
+            if (effStart != b.startDate || effEnd != b.endDate) {
+                b.copy(startDate = effStart, endDate = effEnd)
+            } else {
+                b
+            }
+        }
         val targetCurr = baseCurrency ?: db.rawQuery(
             "SELECT value FROM settings WHERE key = 'base_currency'",
             null

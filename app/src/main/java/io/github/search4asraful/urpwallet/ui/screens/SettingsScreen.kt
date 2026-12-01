@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,9 +106,7 @@ fun SettingsScreen(
     onSetAutoLockDelay: (String) -> Unit,
     onExportJson: (android.content.Context, android.net.Uri) -> Unit,
     onImportJson: (android.content.Context, android.net.Uri) -> Unit,
-    onExportCsv: (android.content.Context, android.net.Uri) -> Unit,
-    onExportDb: (android.content.Context, android.net.Uri) -> Unit,
-    onImportDb: (android.content.Context, android.net.Uri) -> Unit,
+    onExportXls: (android.content.Context, android.net.Uri) -> Unit,
     onSaveGDrive: (String, String, Boolean, String, Int) -> Unit,
     onCompleteGDriveOAuth: (String, String?, Long) -> Unit,
     onBackupNowGDrive: () -> Unit,
@@ -139,14 +138,10 @@ fun SettingsScreen(
     val importJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { onImportJson(context, it) }
     }
-    val exportCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        uri?.let { onExportCsv(context, it) }
-    }
-    val exportDbLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        uri?.let { onExportDb(context, it) }
-    }
-    val importDbLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let { onImportDb(context, it) }
+    val exportXlsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { uri ->
+        uri?.let { onExportXls(context, it) }
     }
 
     LazyColumn(
@@ -460,25 +455,10 @@ fun SettingsScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsPillButton(
-                        icon = Icons.Default.Upload,
-                        label = "Export .db",
-                        onClick = { exportDbLauncher.launch("wallet.db") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    SettingsPillButton(
-                        icon = Icons.Default.Download,
-                        label = "Import .db",
-                        onClick = { importDbLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
                 SettingsPillButton(
                     icon = Icons.Default.TableChart,
-                    label = "Export Transactions CSV",
-                    onClick = { exportCsvLauncher.launch("urpwallet_transactions.csv") },
+                    label = "Export Transactions XLSX",
+                    onClick = { exportXlsLauncher.launch("urpwallet_transactions.xlsx") },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -797,6 +777,12 @@ fun GDriveConfigSheet(
         onDispose { authService.dispose() }
     }
 
+    androidx.compose.runtime.LaunchedEffect(g.accessToken.isNotBlank()) {
+        if (g.accessToken.isNotBlank() && state.gdriveBackups.isEmpty()) {
+            onRefreshBackups()
+        }
+    }
+
     val oauthLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -893,6 +879,8 @@ fun GDriveConfigSheet(
                             value = clientId,
                             onValueChange = { clientId = it },
                             label = { Text("OAuth Client ID") },
+                            visualTransformation = PasswordVisualTransformation('•'),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -901,9 +889,16 @@ fun GDriveConfigSheet(
                             value = clientSecret,
                             onValueChange = { clientSecret = it },
                             label = { Text("OAuth Client Secret (optional)") },
+                            visualTransformation = PasswordVisualTransformation('•'),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = "Credentials are masked and encrypted on-device.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
                         )
                     }
                 }
@@ -1002,6 +997,11 @@ fun GDriveConfigSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Client ID & Secret: •••••••••••• (Encrypted)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
                         )
                         if (g.lastBackupTime.isNotBlank()) {
                             Text(

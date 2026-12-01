@@ -4,6 +4,7 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.search4asraful.urpwallet.data.db.WalletDbHelper
 import io.github.search4asraful.urpwallet.data.model.AccountType
 import io.github.search4asraful.urpwallet.data.model.BillFrequency
+import io.github.search4asraful.urpwallet.data.model.BudgetPeriod
 import io.github.search4asraful.urpwallet.data.model.CreateAccountInput
 import io.github.search4asraful.urpwallet.data.model.CreateBillInput
 import io.github.search4asraful.urpwallet.data.model.CreateBudgetInput
@@ -29,14 +30,21 @@ import io.github.search4asraful.urpwallet.data.repository.SettingsRepository
 import io.github.search4asraful.urpwallet.data.repository.ShoppingRepository
 import io.github.search4asraful.urpwallet.data.repository.TagRepository
 import io.github.search4asraful.urpwallet.data.repository.TransactionRepository
+import io.github.search4asraful.urpwallet.sync.GDriveCredentialVault
+import io.github.search4asraful.urpwallet.sync.GDriveSyncManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -90,7 +98,7 @@ class SchemaAndRepositoryTest {
         val versions = dbHelper.readableDatabase.rawQuery("SELECT version FROM schema_migrations ORDER BY version", null).use { c ->
             buildList { while (c.moveToNext()) add(c.getInt(0)) }
         }
-        assertEquals(listOf(1, 2, 3, 4, 5, 6), versions)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), versions)
     }
 
     @Test
@@ -122,7 +130,7 @@ class SchemaAndRepositoryTest {
         txRepo.createTransaction(CreateTransactionInput(accountId = acc.id, categoryId = "cat_food_drinks", txType = TransactionType.EXPENSE, amount = 120.0, date = "2026-11-10"))
 
         budgetRepo.createBudget(CreateBudgetInput(name = "Dining", amount = 400.0, categoryIds = listOf("cat_food_drinks"), startDate = "2026-11-01", endDate = "2026-11-30"))
-        val progress = budgetRepo.listBudgetsWithProgress("BDT")
+        val progress = budgetRepo.listBudgetsWithProgress("BDT", java.time.LocalDate.of(2026, 11, 15))
         assertEquals(1, progress.size)
         assertEquals(120.0, progress[0].spent, 0.01)
         assertEquals(280.0, progress[0].remaining, 0.01)
@@ -219,5 +227,159 @@ class SchemaAndRepositoryTest {
         val cleared = shoppingRepo.clearChecked()
         assertEquals(1, cleared)
         assertEquals(listOf(item2.id), shoppingRepo.listItems().map { it.id })
+    }
+
+    @Test
+    fun testBudgetIntervalRollover() {
+        val acc = accountRepo.createAccount(CreateAccountInput(name = "Cash", accountType = AccountType.CASH, balance = 5000.0, currency = "BDT"))
+        txRepo.createTransaction(CreateTransactionInput(accountId = acc.id, categoryId = "cat_groceries", txType = TransactionType.EXPENSE, amount = 500.0, date = "2026-11-15"))
+
+        val monthly = budgetRepo.createBudget(
+            CreateBudgetInput(
+                name = "Monthly Groceries",
+                amount = 1000.0,
+                currency = "BDT",
+                period = BudgetPeriod.MONTHLY,
+                categoryIds = listOf("cat_groceries"),
+                startDate = "2026-11-01",
+                endDate = "2026-11-30"
+            )
+        )
+
+        // On 2026-11-20, November expense counts
+        val novProgress = budgetRepo.listBudgetsWithProgress("BDT", java.time.LocalDate.of(2026, 11, 20)).first { it.budget.id == monthly.id }
+        assertEquals(500.0, novProgress.spent, 0.01)
+
+        // On 2026-12-01 (new month), spent resets to 0.0 for the new interval
+        val decProgress = budgetRepo.listBudgetsWithProgress("BDT", java.time.LocalDate.of(2026, 12, 1)).first { it.budget.id == monthly.id }
+        assertEquals(0.0, decProgress.spent, 0.01)
+        assertEquals("2026-12-01", decProgress.budget.startDate)
+        assertEquals("2026-12-31", decProgress.budget.endDate)
+    }
+
+    @Test
+    fun testExportImportExcludesGDriveSettingsAndExportsXls() {
+        settingsRepo.setSetting("gdrive_client_id", "secret-client-id")
+        settingsRepo.setSetting("gdrive_access_token", "secret-token")
+        settingsRepo.setSetting("base_currency", "USD")
+
+        val exported = exportImportRepo.exportFullBackup()
+        assertTrue(exported.settings.none { it.first == "gdrive_client_id" })
+        assertTrue(exported.settings.none { it.first == "gdrive_access_token" })
+        assertEquals("USD", exported.settings.firstOrNull { it.first == "base_currency" }?.second)
+
+        // Importing backup with gdrive_* keys must not overwrite local gdrive_* config
+        val foreignBackup = exported.copy(
+            settings = listOf(
+                "gdrive_client_id" to "attacker-client-id",
+                "gdrive_access_token" to "attacker-token",
+                "base_currency" to "EUR"
+            )
+        )
+        exportImportRepo.importFullBackup(foreignBackup)
+        assertEquals("secret-client-id", settingsRepo.getSetting("gdrive_client_id"))
+        assertEquals("secret-token", settingsRepo.getSetting("gdrive_access_token"))
+        assertEquals("EUR", settingsRepo.getSetting("base_currency"))
+
+        val xls = exportImportRepo.exportTransactionsXls()
+        assertTrue(xls.contains("<Workbook"))
+        assertTrue(xls.contains("<Worksheet ss:Name=\"Transactions\">"))
+    }
+
+    @Test
+    fun testExportTransactionsXlsxIsValidOpenXmlArchive() {
+        val acc = accountRepo.createAccount(CreateAccountInput(name = "Main", accountType = AccountType.BANK, balance = 1000.0))
+        val cat = categoryRepo.listCategories().first()
+        txRepo.createTransaction(
+            CreateTransactionInput(
+                accountId = acc.id,
+                categoryId = cat.id,
+                txType = TransactionType.EXPENSE,
+                amount = 42.5,
+                date = "2026-04-01",
+                payee = "Coffee & Tea <Shop>",
+                note = "Control\u0000char\u000Btest"
+            )
+        )
+
+        val xlsxBytes = exportImportRepo.exportTransactionsXlsx()
+        assertTrue(xlsxBytes.size > 100)
+        // ZIP magic header "PK"
+        assertEquals('P'.code.toByte(), xlsxBytes[0])
+        assertEquals('K'.code.toByte(), xlsxBytes[1])
+
+        val entries = mutableMapOf<String, String>()
+        ZipInputStream(ByteArrayInputStream(xlsxBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entries[entry.name] = zis.readBytes().toString(Charsets.UTF_8)
+                entry = zis.nextEntry
+            }
+        }
+
+        assertTrue(entries.containsKey("[Content_Types].xml"))
+        assertTrue(entries.containsKey("_rels/.rels"))
+        assertTrue(entries.containsKey("xl/workbook.xml"))
+        assertTrue(entries.containsKey("xl/_rels/workbook.xml.rels"))
+        assertTrue(entries.containsKey("xl/styles.xml"))
+        assertTrue(entries.containsKey("xl/worksheets/sheet1.xml"))
+
+        // Verify all XML files parse cleanly with standard DOM parser
+        val dbf = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        for ((_, xml) in entries) {
+            dbf.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
+        }
+
+        val sheet = entries.getValue("xl/worksheets/sheet1.xml")
+        assertTrue(sheet.contains("Coffee &amp; Tea &lt;Shop&gt;"))
+        assertTrue(sheet.contains("Controlchartest"))
+        assertTrue(sheet.contains("<v>42.5</v>"))
+    }
+
+    @Test
+    fun testGDriveCredentialVaultEncryptsPlacesDecoysAndMigratesLegacy() {
+        val syncManager = GDriveSyncManager(settingsRepo, exportImportRepo)
+        val realClientId = "1234567890-realclient.apps.googleusercontent.com"
+        val realSecret = "GOCSPX-RealSecretValue999"
+        val realAccess = "ya29.realAccessTokenXYZ"
+        val realRefresh = "1//0gRealRefreshTokenABC"
+
+        syncManager.saveSettings(clientId = realClientId, clientSecret = realSecret)
+        syncManager.saveTokens(realAccess, realRefresh, 9999999999L, "owner@example.com")
+
+        // App can decrypt real credentials
+        val loaded = syncManager.loadSettings()
+        assertEquals(realClientId, loaded.clientId)
+        assertEquals(realSecret, loaded.clientSecret)
+        assertEquals(realAccess, loaded.accessToken)
+        assertEquals(realRefresh, loaded.refreshToken)
+        assertEquals("owner@example.com", loaded.userEmail)
+
+        // Raw DB rows for gdrive_* contain decoys, NOT the real credentials
+        val rawClientId = settingsRepo.getSetting("gdrive_client_id") ?: ""
+        val rawSecret = settingsRepo.getSetting("gdrive_client_secret") ?: ""
+        val rawAccess = settingsRepo.getSetting("gdrive_access_token") ?: ""
+        val rawRefresh = settingsRepo.getSetting("gdrive_refresh_token") ?: ""
+        assertNotEquals(realClientId, rawClientId)
+        assertNotEquals(realSecret, rawSecret)
+        assertNotEquals(realAccess, rawAccess)
+        assertNotEquals(realRefresh, rawRefresh)
+        assertTrue(rawClientId.endsWith(".apps.googleusercontent.com"))
+        assertTrue(rawSecret.startsWith("GOCSPX-"))
+        assertTrue(rawAccess.startsWith("ya29."))
+        assertTrue(rawRefresh.startsWith("1//0g"))
+
+        // Raw DB does not contain any plaintext real credential anywhere
+        val allSettings = settingsRepo.getAllSettings()
+        assertFalse(allSettings.any { it.second.contains(realClientId) })
+        assertFalse(allSettings.any { it.second.contains(realSecret) })
+        assertFalse(allSettings.any { it.second.contains(realAccess) })
+        assertFalse(allSettings.any { it.second.contains(realRefresh) })
+        assertTrue(allSettings.any { it.first.startsWith(GDriveCredentialVault.VAULT_KEY_PREFIX) })
+
+        // Full backup excludes both gdrive_* decoys and sys_cache_* vault entries
+        val exported = exportImportRepo.exportFullBackup()
+        assertTrue(exported.settings.none { it.first.startsWith("gdrive_") })
+        assertTrue(exported.settings.none { it.first.startsWith(GDriveCredentialVault.VAULT_KEY_PREFIX) })
     }
 }

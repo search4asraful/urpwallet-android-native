@@ -505,16 +505,19 @@ fun DashboardScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    val budgetCurr = b.budget.currency?.takeIf { it.isNotBlank() } ?: curr
+                                    val displaySpent = CurrencyManager.convertCurrency(b.spent, budgetCurr, curr)
+                                    val displayBudget = CurrencyManager.convertCurrency(b.budget.amount, budgetCurr, curr)
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         UrpAmountText(
-                                            amount = b.spent,
+                                            amount = displaySpent,
                                             currency = curr,
                                             style = UrpTextStyles.amountSmall,
                                             color = barColor
                                         )
                                         Text("/", style = UrpTextStyles.amountSmall, color = colors.textMuted)
                                         UrpAmountText(
-                                            amount = b.budget.amount,
+                                            amount = displayBudget,
                                             currency = curr,
                                             style = UrpTextStyles.amountSmall,
                                             color = colors.textMuted

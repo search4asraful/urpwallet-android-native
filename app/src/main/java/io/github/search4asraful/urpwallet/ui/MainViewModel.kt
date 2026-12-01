@@ -632,45 +632,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun exportCsvToUri(context: Context, uri: Uri) {
+    fun exportXlsToUri(context: Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
-                val csvStr = container.exportImportRepository.exportTransactionsCsv()
-                context.contentResolver.openOutputStream(uri)?.use { it.write(csvStr.toByteArray(Charsets.UTF_8)) }
+                val xlsxBytes = container.exportImportRepository.exportTransactionsXlsx()
+                context.contentResolver.openOutputStream(uri)?.use { it.write(xlsxBytes) }
                     ?: error("Could not open output stream")
-            }.onSuccess { showToast("CSV transactions exported") }
-                .onFailure { showToast(it.message ?: "CSV export failed", isError = true) }
-        }
-    }
-
-    fun exportDbToUri(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val dbFile = context.getDatabasePath("wallet.db")
-                dbFile.inputStream().use { input ->
-                    context.contentResolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
-                        ?: error("Could not open output stream")
-                }
-            }.onSuccess { showToast("SQLite database exported") }
-                .onFailure { showToast(it.message ?: "DB export failed", isError = true) }
-        }
-    }
-
-    fun importDbFromUri(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                container.dbHelper.close()
-                val dbFile = context.getDatabasePath("wallet.db")
-                File(dbFile.path + "-wal").delete()
-                File(dbFile.path + "-shm").delete()
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    dbFile.outputStream().use { output -> input.copyTo(output) }
-                } ?: error("Could not read database file")
-                container.dbHelper.writableDatabase // triggers onOpen -> runMigrations
-            }.onSuccess {
-                refreshAll(checkLock = true)
-                showToast("SQLite database imported")
-            }.onFailure { showToast(it.message ?: "DB import failed", isError = true) }
+            }.onSuccess { showToast("XLSX transactions exported") }
+                .onFailure { showToast(it.message ?: "XLSX export failed", isError = true) }
         }
     }
 
@@ -710,6 +679,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             container.gdriveSyncManager.performBackup(force = true)
                 .onSuccess { msg ->
                     refreshAll()
+                    container.gdriveSyncManager.listBackups()
+                        .onSuccess { list -> _uiState.update { it.copy(gdriveBackups = list) } }
                     showToast(msg)
                 }
                 .onFailure { err ->
@@ -760,6 +731,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             container.gdriveSyncManager.disconnect()
             container.gdriveSyncManager.scheduleAutoBackup(getApplication())
+            _uiState.update { it.copy(gdriveBackups = emptyList()) }
             refreshAll()
             showToast("Disconnected Google Drive")
         }

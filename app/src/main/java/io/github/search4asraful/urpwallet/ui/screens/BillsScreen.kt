@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -56,6 +59,8 @@ import io.github.search4asraful.urpwallet.data.model.BillFrequency
 import io.github.search4asraful.urpwallet.data.model.BillWithDetails
 import io.github.search4asraful.urpwallet.data.model.Category
 import io.github.search4asraful.urpwallet.data.model.CreateBillInput
+import io.github.search4asraful.urpwallet.data.model.Tag
+import io.github.search4asraful.urpwallet.data.model.TagStatus
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.UpdateBillInput
 import io.github.search4asraful.urpwallet.data.repository.BillRepository
@@ -76,6 +81,8 @@ import io.github.search4asraful.urpwallet.ui.components.UrpEmptyState
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
+import io.github.search4asraful.urpwallet.ui.components.UrpTagPickerSheet
+import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
 import java.time.DayOfWeek
@@ -335,18 +342,19 @@ fun BillsScreen(
             existing = editing,
             accounts = state.accounts.filter { !it.isArchived },
             categories = state.categories,
+            tags = state.tags,
             baseCurrency = state.baseCurrency,
             dateFormat = state.dateFormat,
             onDismiss = {
                 showAdd = false
                 editing = null
             },
-            onSave = { name, amount, currency, billType, accountId, categoryId, payee, freq, nextDate, nextTime, autoRec, active ->
+            onSave = { name, amount, currency, billType, accountId, categoryId, payee, freq, nextDate, nextTime, autoRec, active, tagIds ->
                 val cur = editing
                 if (cur == null) {
-                    onCreateBill(CreateBillInput(name = name, amount = amount, currency = currency, billType = billType, accountId = accountId, categoryId = categoryId, payee = payee, frequency = freq, nextDate = nextDate, nextTime = nextTime, autoRecord = autoRec, isActive = active))
+                    onCreateBill(CreateBillInput(name = name, amount = amount, currency = currency, billType = billType, accountId = accountId, categoryId = categoryId, payee = payee, frequency = freq, nextDate = nextDate, nextTime = nextTime, autoRecord = autoRec, isActive = active, tagIds = tagIds))
                 } else {
-                    onUpdateBill(cur.bill.id, UpdateBillInput(name = name, amount = amount, currency = currency, billType = billType, accountId = accountId, categoryId = categoryId, updateCategoryId = true, payee = payee, updatePayee = true, frequency = freq, nextDate = nextDate, nextTime = nextTime, updateNextTime = true, autoRecord = autoRec, isActive = active))
+                    onUpdateBill(cur.bill.id, UpdateBillInput(name = name, amount = amount, currency = currency, billType = billType, accountId = accountId, categoryId = categoryId, updateCategoryId = true, payee = payee, updatePayee = true, frequency = freq, nextDate = nextDate, nextTime = nextTime, updateNextTime = true, autoRecord = autoRec, isActive = active, tagIds = tagIds))
                 }
                 showAdd = false
                 editing = null
@@ -415,16 +423,17 @@ fun BillsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BillFormModal(
     existing: BillWithDetails?,
     accounts: List<Account>,
     categories: List<Category>,
+    tags: List<Tag> = emptyList(),
     baseCurrency: String = "BDT",
     dateFormat: String = "YYYY-MM-DD",
     onDismiss: () -> Unit,
-    onSave: (String, Double, String, TransactionType, String, String?, String?, BillFrequency, String, String?, Boolean, Boolean) -> Unit,
+    onSave: (String, Double, String, TransactionType, String, String?, String?, BillFrequency, String, String?, Boolean, Boolean, List<String>) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
     val b = existing?.bill
@@ -449,11 +458,20 @@ fun BillFormModal(
     }
     var autoRecord by remember { mutableStateOf(b?.autoRecord ?: false) }
     var isActive by remember { mutableStateOf(b?.isActive ?: true) }
+    var selectedTagIds by remember { mutableStateOf(b?.tagIds ?: emptyList()) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
     var showCurrencySheet by remember { mutableStateOf(false) }
+    var showTagsSheet by remember { mutableStateOf(false) }
+
+    val availableTags = remember(tags, selectedTagIds) {
+        tags.filter { it.status == TagStatus.ACTIVE || selectedTagIds.contains(it.id) }
+    }
+    val selectedTags = remember(availableTags, selectedTagIds) {
+        availableTags.filter { selectedTagIds.contains(it.id) }
+    }
 
     val colors = LocalUrpColors.current
     val activeAccent = if (billType == TransactionType.INCOME) colors.primary else colors.info
@@ -637,6 +655,51 @@ fun BillFormModal(
                 }
             }
 
+            if (availableTags.isNotEmpty() || selectedTags.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    selectedTags.forEach { tag ->
+                        val tColor = parseHexColor(tag.color, colors.primary)
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(tColor.copy(alpha = 0.14f))
+                                .border(1.dp, tColor.copy(alpha = 0.35f), CircleShape)
+                                .clickable { showTagsSheet = true }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                "#${tag.name}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tColor
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .clickable { showTagsSheet = true }
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = colors.textMuted, modifier = Modifier.size(14.dp))
+                            Text(
+                                if (selectedTags.isEmpty()) "Tags" else "Edit",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+
             Text(
                 "Frequency & Schedule",
                 style = MaterialTheme.typography.labelMedium,
@@ -782,7 +845,7 @@ fun BillFormModal(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Monthly Calendar",
+                                    "Monthly Schedule",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary
@@ -793,13 +856,27 @@ fun BillFormModal(
                                     onClick = { showTimePicker = true }
                                 )
                             }
-                            InlineMonthlyCalendar(
-                                selectedDate = parsedNextDate,
-                                accentColor = colors.invertedSurface,
-                                onSelectDate = { picked ->
-                                    nextDate = picked.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                                }
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colors.cardSurface)
+                                    .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                                    .clickable { showDatePicker = true }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.textPrimary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    DateFormatUtils.formatDate(nextDate, dateFormat),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("Change", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.primary)
+                            }
                         }
 
                         BillFrequency.YEARLY -> {
@@ -900,7 +977,7 @@ fun BillFormModal(
                 .clickable(enabled = canSave) {
                     val amt = amountStr.toDoubleOrNull() ?: return@clickable
                     if (name.isNotBlank() && amt > 0.0 && accountId.isNotBlank()) {
-                        onSave(name.trim(), amt, effectiveCurrency, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, nextTime, autoRecord, isActive)
+                        onSave(name.trim(), amt, effectiveCurrency, billType, accountId, categoryId, payee.takeIf { it.isNotBlank() }, freq, nextDate, nextTime, autoRecord, isActive, selectedTagIds)
                     }
                 },
             contentAlignment = Alignment.Center
@@ -953,6 +1030,7 @@ fun BillFormModal(
             initialIsoDate = nextDate,
             initialTime24 = nextTime,
             showTimePicker = true,
+            startOnTime = true,
             onDismiss = { showTimePicker = false },
             onApply = { pickedDate, pickedTime ->
                 nextDate = pickedDate
@@ -966,12 +1044,25 @@ fun BillFormModal(
         CalendarDateTimeSheet(
             initialIsoDate = nextDate,
             initialTime24 = nextTime,
-            showTimePicker = false,
+            showTimePicker = true,
+            startOnTime = false,
             onDismiss = { showDatePicker = false },
-            onApply = { pickedDate, _ ->
+            onApply = { pickedDate, pickedTime ->
                 nextDate = pickedDate
+                nextTime = pickedTime
                 showDatePicker = false
             }
+        )
+    }
+
+    if (showTagsSheet) {
+        UrpTagPickerSheet(
+            tags = availableTags,
+            selectedTagIds = selectedTagIds,
+            onToggleTag = { tagId ->
+                selectedTagIds = if (selectedTagIds.contains(tagId)) selectedTagIds - tagId else selectedTagIds + tagId
+            },
+            onDismiss = { showTagsSheet = false }
         )
     }
 }
@@ -1000,106 +1091,5 @@ private fun ScheduleTimePill(
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary
         )
-    }
-}
-
-@Composable
-private fun InlineMonthlyCalendar(
-    selectedDate: LocalDate,
-    accentColor: Color,
-    onSelectDate: (LocalDate) -> Unit
-) {
-    val colors = LocalUrpColors.current
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    var displayedMonth by remember(selectedDate.year, selectedDate.monthValue) {
-        mutableStateOf(YearMonth.from(selectedDate))
-    }
-    val today = remember { LocalDate.now() }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = { displayedMonth = displayedMonth.minusMonths(1) },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Month", tint = colors.textPrimary)
-            }
-            Text(
-                text = "${displayedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${displayedMonth.year}",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary
-            )
-            IconButton(
-                onClick = { displayedMonth = displayedMonth.plusMonths(1) },
-                modifier = Modifier.size(32.dp)
-            ) {
-                Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", tint = colors.textPrimary)
-            }
-        }
-
-        Row(modifier = Modifier.fillMaxWidth()) {
-            listOf("S", "M", "T", "W", "T", "F", "S").forEach { d ->
-                Text(
-                    text = d,
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
-                )
-            }
-        }
-
-        val firstDayOffset = displayedMonth.atDay(1).dayOfWeek.value % 7
-        val totalDays = displayedMonth.lengthOfMonth()
-        val totalCells = ((firstDayOffset + totalDays + 6) / 7) * 7
-        for (rowStart in 0 until totalCells step 7) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                for (col in 0 until 7) {
-                    val cellIdx = rowStart + col
-                    val dayNum = cellIdx - firstDayOffset + 1
-                    if (dayNum in 1..totalDays) {
-                        val cellDate = displayedMonth.atDay(dayNum)
-                        val isSelected = cellDate == selectedDate
-                        val isToday = cellDate == today
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(34.dp)
-                                .padding(1.dp)
-                                .clip(CircleShape)
-                                .background(if (isSelected) accentColor else Color.Transparent)
-                                .then(
-                                    if (!isSelected && isToday) Modifier.border(1.dp, accentColor, CircleShape)
-                                    else Modifier
-                                )
-                                .clickable { onSelectDate(cellDate) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = dayNum.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) onPrimary else colors.textPrimary
-                            )
-                        }
-                    } else {
-                        Spacer(Modifier.weight(1f).height(34.dp))
-                    }
-                }
-            }
-        }
     }
 }

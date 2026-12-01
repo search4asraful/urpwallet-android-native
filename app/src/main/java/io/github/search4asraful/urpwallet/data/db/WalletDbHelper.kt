@@ -14,7 +14,7 @@ class WalletDbHelper(
 
     companion object {
         const val DEFAULT_DB_NAME = "wallet.db"
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = 7
 
         private val MIGRATION_1_STATEMENTS = listOf(
             """
@@ -94,6 +94,7 @@ class WalletDbHelper(
                 next_time TEXT,
                 auto_record INTEGER NOT NULL DEFAULT 0,
                 is_active INTEGER NOT NULL DEFAULT 1,
+                tag_ids TEXT NOT NULL DEFAULT '[]',
                 created_at TEXT NOT NULL,
                 FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE,
                 FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
@@ -381,6 +382,31 @@ class WalletDbHelper(
                 db.execSQL(
                     "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                     arrayOf(6, "add_tags_tx_warranty_goals_shopping", now)
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+        if (!applied.contains(7)) {
+            db.beginTransaction()
+            try {
+                fun hasColumn(table: String, col: String): Boolean {
+                    db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+                        val nameIdx = c.getColumnIndex("name")
+                        while (c.moveToNext()) {
+                            if (nameIdx >= 0 && c.getString(nameIdx) == col) return true
+                        }
+                    }
+                    return false
+                }
+                if (!hasColumn("bills_subscriptions", "tag_ids")) {
+                    db.execSQL("ALTER TABLE bills_subscriptions ADD COLUMN tag_ids TEXT NOT NULL DEFAULT '[]'")
+                }
+                db.execSQL(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    arrayOf(7, "add_bill_tag_ids", now)
                 )
                 db.setTransactionSuccessful()
             } finally {

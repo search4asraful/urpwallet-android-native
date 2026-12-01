@@ -8,7 +8,10 @@ import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.time.Instant
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ExportImportRepository(
     private val dbHelper: WalletDbHelper,
@@ -55,7 +58,7 @@ class ExportImportRepository(
         val debts = debtRepo.listDebts(activeOnly = false)
         val goals = goalRepo.listGoals(null)
         val shoppingList = shoppingRepo.listItems()
-        val settings = settingsRepo.getAllSettings()
+        val settings = settingsRepo.getAllSettings().filterNot { isExcludedSettingKey(it.first) }
 
         return FullBackupData(
             exportedAt = Instant.now().toString(),
@@ -187,6 +190,7 @@ class ExportImportRepository(
                     put("next_time", b.nextTime)
                     put("auto_record", if (b.autoRecord) 1 else 0)
                     put("is_active", if (b.isActive) 1 else 0)
+                    put("tag_ids", Json.encodeToString(b.tagIds))
                     put("created_at", b.createdAt)
                 }
                 db.insertOrThrow("bills_subscriptions", null, cv)
@@ -244,7 +248,7 @@ class ExportImportRepository(
                 db.insertOrThrow("shopping_items", null, cv)
             }
 
-            backup.settings.forEach { (k, v) ->
+            backup.settings.filterNot { isExcludedSettingKey(it.first) }.forEach { (k, v) ->
                 val cv = ContentValues().apply {
                     put("key", k)
                     put("value", v)
@@ -284,11 +288,208 @@ class ExportImportRepository(
         return sb.toString()
     }
 
+    /**
+     * Generates a valid Office Open XML (.xlsx) workbook containing all transactions.
+     */
+    fun exportTransactionsXlsx(): ByteArray {
+        val transactions = transactionRepo.listTransactions(TransactionFilter(limit = 1_000_000))
+        val headers = listOf(
+            "id", "date", "time", "type", "amount", "currency",
+            "account", "to_account", "category", "payee", "note", "payment_type", "status"
+        )
+
+        val sheetXml = StringBuilder()
+        sheetXml.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+        sheetXml.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""")
+        sheetXml.append("<sheetData>")
+
+        // Header row (row 1, bold style s="1")
+        sheetXml.append("""<row r="1">""")
+        headers.forEachIndexed { colIdx, h ->
+            val ref = "${colRef(colIdx)}1"
+            sheetXml.append("""<c r="$ref" s="1" t="inlineStr"><is><t xml:space="preserve">${escapeXml(h)}</t></is></c>""")
+        }
+        sheetXml.append("</row>")
+
+        // Data rows
+        transactions.forEachIndexed { idx, item ->
+            val rowNum = idx + 2
+            val tx = item.transaction
+            sheetXml.append("""<row r="$rowNum">""")
+            val safeAmount = if (tx.amount.isFinite()) tx.amount else 0.0
+            val cells: List<Pair<Boolean, String>> = listOf(
+                false to tx.id,
+                false to tx.date,
+                false to (tx.time ?: ""),
+                false to tx.txType.dbValue,
+                true to safeAmount.toString(),
+                false to tx.currency,
+                false to (item.accountName ?: tx.accountId),
+                false to (item.toAccountName ?: ""),
+                false to (item.categoryName ?: ""),
+                false to (tx.payee ?: ""),
+                false to (tx.note ?: ""),
+                false to tx.paymentType.dbValue,
+                false to tx.status.dbValue
+            )
+            cells.forEachIndexed { colIdx, (isNumeric, value) ->
+                val ref = "${colRef(colIdx)}$rowNum"
+                if (isNumeric) {
+                    sheetXml.append("""<c r="$ref" t="n"><v>$value</v></c>""")
+                } else {
+                    sheetXml.append("""<c r="$ref" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>""")
+                }
+            }
+            sheetXml.append("</row>")
+        }
+        sheetXml.append("</sheetData></worksheet>")
+
+        val contentTypesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>""".trimIndent()
+
+        val rootRelsXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>""".trimIndent()
+
+        val workbookRelsXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>""".trimIndent()
+
+        val workbookXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets>
+    <sheet name="Transactions" sheetId="1" r:id="rId1"/>
+  </sheets>
+</workbook>""".trimIndent()
+
+        val stylesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="2">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+  </fills>
+  <borders count="1">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="1">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+  </cellStyleXfs>
+  <cellXfs count="2">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+  </cellXfs>
+</styleSheet>""".trimIndent()
+
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            fun putEntry(name: String, content: String) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(content.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+            putEntry("[Content_Types].xml", contentTypesXml)
+            putEntry("_rels/.rels", rootRelsXml)
+            putEntry("xl/_rels/workbook.xml.rels", workbookRelsXml)
+            putEntry("xl/workbook.xml", workbookXml)
+            putEntry("xl/styles.xml", stylesXml)
+            putEntry("xl/worksheets/sheet1.xml", sheetXml.toString())
+        }
+        return baos.toByteArray()
+    }
+
+    private fun colRef(index: Int): String {
+        var n = index + 1
+        val sb = StringBuilder()
+        while (n > 0) {
+            val rem = (n - 1) % 26
+            sb.append(('A'.code + rem).toChar())
+            n = (n - 1) / 26
+        }
+        return sb.reverse().toString()
+    }
+
+    fun exportTransactionsXls(): String {
+        val transactions = transactionRepo.listTransactions(TransactionFilter(limit = 1_000_000))
+        val headers = listOf(
+            "id", "date", "time", "type", "amount", "currency",
+            "account", "to_account", "category", "payee", "note", "payment_type", "status"
+        )
+        val sb = StringBuilder()
+        sb.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        sb.appendLine("""<?mso-application progid="Excel.Sheet"?>""")
+        sb.appendLine("""<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">""")
+        sb.appendLine("""<Worksheet ss:Name="Transactions"><Table>""")
+        sb.append("<Row>")
+        headers.forEach { h -> sb.append("""<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>""") }
+        sb.appendLine("</Row>")
+        for (item in transactions) {
+            val tx = item.transaction
+            sb.append("<Row>")
+            val cells: List<Pair<String, String>> = listOf(
+                "String" to tx.id,
+                "String" to tx.date,
+                "String" to (tx.time ?: ""),
+                "String" to tx.txType.dbValue,
+                "Number" to tx.amount.toString(),
+                "String" to tx.currency,
+                "String" to (item.accountName ?: tx.accountId),
+                "String" to (item.toAccountName ?: ""),
+                "String" to (item.categoryName ?: ""),
+                "String" to (tx.payee ?: ""),
+                "String" to (tx.note ?: ""),
+                "String" to tx.paymentType.dbValue,
+                "String" to tx.status.dbValue
+            )
+            cells.forEach { (type, value) ->
+                sb.append("""<Cell><Data ss:Type="$type">${escapeXml(value)}</Data></Cell>""")
+            }
+            sb.appendLine("</Row>")
+        }
+        sb.appendLine("</Table></Worksheet></Workbook>")
+        return sb.toString()
+    }
+
+    private fun isExcludedSettingKey(key: String): Boolean =
+        key.startsWith("gdrive_") || key.startsWith(io.github.search4asraful.urpwallet.sync.GDriveCredentialVault.VAULT_KEY_PREFIX)
+
     private fun escapeCsv(value: String): String {
         return if (value.contains(',') || value.contains('"') || value.contains('\n')) {
             "\"${value.replace("\"", "\"\"")}\""
         } else {
             value
         }
+    }
+
+    private fun escapeXml(value: String): String {
+        val sb = StringBuilder(value.length)
+        for (ch in value) {
+            when (ch) {
+                '&' -> sb.append("&amp;")
+                '<' -> sb.append("&lt;")
+                '>' -> sb.append("&gt;")
+                '"' -> sb.append("&quot;")
+                '\'' -> sb.append("&apos;")
+                else -> {
+                    val code = ch.code
+                    val validXml = code == 0x9 || code == 0xA || code == 0xD ||
+                        (code in 0x20..0xD7FF) || (code in 0xE000..0xFFFD)
+                    if (validXml) sb.append(ch)
+                }
+            }
+        }
+        return sb.toString()
     }
 }

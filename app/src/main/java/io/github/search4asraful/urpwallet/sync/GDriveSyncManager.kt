@@ -57,6 +57,7 @@ class GDriveSyncManager(
         private const val WORK_NAME = "urpwallet_gdrive_sync"
     }
 
+    private val credentialVault = GDriveCredentialVault(settingsRepo)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -65,21 +66,22 @@ class GDriveSyncManager(
 
     fun loadSettings(): GDriveSettings {
         fun get(k: String) = settingsRepo.getSetting(k) ?: ""
+        fun getSecret(k: String) = credentialVault.getSecret(k)
         return GDriveSettings(
-            clientId = get("gdrive_client_id"),
-            clientSecret = get("gdrive_client_secret"),
-            accessToken = get("gdrive_access_token"),
-            refreshToken = get("gdrive_refresh_token"),
+            clientId = getSecret("gdrive_client_id"),
+            clientSecret = getSecret("gdrive_client_secret"),
+            accessToken = getSecret("gdrive_access_token"),
+            refreshToken = getSecret("gdrive_refresh_token"),
             tokenExpiresAt = get("gdrive_token_expires_at").toLongOrNull() ?: 0L,
-            userEmail = get("gdrive_user_email"),
-            folderId = get("gdrive_folder_id"),
+            userEmail = getSecret("gdrive_user_email"),
+            folderId = getSecret("gdrive_folder_id"),
             autoBackup = get("gdrive_auto_backup") == "true",
             frequency = get("gdrive_backup_frequency").ifBlank { "daily" },
             retentionCount = get("gdrive_retention_count").toIntOrNull() ?: 10,
             lastBackupTime = get("gdrive_last_backup_time"),
             lastBackupStatus = get("gdrive_last_backup_status"),
             lastBackupError = get("gdrive_last_backup_error"),
-            lastBackupHash = get("gdrive_last_backup_hash")
+            lastBackupHash = getSecret("gdrive_last_backup_hash")
         )
     }
 
@@ -97,29 +99,30 @@ class GDriveSyncManager(
         frequency: String? = null,
         retentionCount: Int? = null
     ) {
-        clientId?.let { settingsRepo.setSetting("gdrive_client_id", normalizeClientId(it)) }
-        clientSecret?.let { settingsRepo.setSetting("gdrive_client_secret", it.trim()) }
+        clientId?.let { credentialVault.setSecret("gdrive_client_id", normalizeClientId(it)) }
+        clientSecret?.let { credentialVault.setSecret("gdrive_client_secret", it.trim()) }
         autoBackup?.let { settingsRepo.setSetting("gdrive_auto_backup", it.toString()) }
         frequency?.let { settingsRepo.setSetting("gdrive_backup_frequency", it) }
         retentionCount?.let { settingsRepo.setSetting("gdrive_retention_count", it.toString()) }
     }
 
     fun saveTokens(accessToken: String, refreshToken: String?, expiresAtEpochSec: Long, email: String?) {
-        settingsRepo.setSetting("gdrive_access_token", accessToken)
+        credentialVault.setSecret("gdrive_access_token", accessToken)
         if (!refreshToken.isNullOrBlank()) {
-            settingsRepo.setSetting("gdrive_refresh_token", refreshToken)
+            credentialVault.setSecret("gdrive_refresh_token", refreshToken)
         }
         settingsRepo.setSetting("gdrive_token_expires_at", expiresAtEpochSec.toString())
         if (!email.isNullOrBlank()) {
-            settingsRepo.setSetting("gdrive_user_email", email)
+            credentialVault.setSecret("gdrive_user_email", email)
         }
     }
 
     fun disconnect() {
         listOf(
-            "gdrive_access_token", "gdrive_refresh_token", "gdrive_token_expires_at",
+            "gdrive_access_token", "gdrive_refresh_token",
             "gdrive_user_email", "gdrive_folder_id", "gdrive_last_backup_hash"
-        ).forEach { settingsRepo.setSetting(it, "") }
+        ).forEach { credentialVault.clearSecret(it) }
+        settingsRepo.setSetting("gdrive_token_expires_at", "")
         settingsRepo.setSetting("gdrive_auto_backup", "false")
     }
 
@@ -189,7 +192,7 @@ class GDriveSyncManager(
                 val list = json.decodeFromString<DriveFileList>(resp.body!!.string())
                 val first = list.files.firstOrNull()
                 if (first != null) {
-                    settingsRepo.setSetting("gdrive_folder_id", first.id)
+                    credentialVault.setSecret("gdrive_folder_id", first.id)
                     return first.id
                 }
             }
@@ -205,7 +208,7 @@ class GDriveSyncManager(
         httpClient.newCall(createReq).execute().use { resp ->
             if (!resp.isSuccessful) error("Failed to create Drive folder: HTTP ${resp.code}")
             val created = json.decodeFromString<BackupFileInfo>(resp.body!!.string())
-            settingsRepo.setSetting("gdrive_folder_id", created.id)
+            credentialVault.setSecret("gdrive_folder_id", created.id)
             return created.id
         }
     }
@@ -256,7 +259,7 @@ class GDriveSyncManager(
         settingsRepo.setSetting("gdrive_last_backup_time", Instant.now().toString())
         settingsRepo.setSetting("gdrive_last_backup_status", "success")
         settingsRepo.setSetting("gdrive_last_backup_error", "")
-        settingsRepo.setSetting("gdrive_last_backup_hash", newHash)
+        credentialVault.setSecret("gdrive_last_backup_hash", newHash)
 
         // Retention pruning
         val all = listBackups().getOrNull().orEmpty()

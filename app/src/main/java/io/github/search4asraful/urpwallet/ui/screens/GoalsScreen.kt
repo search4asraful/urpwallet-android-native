@@ -605,13 +605,15 @@ private fun GoalFormModal(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 UrpBentoCard(
-                    modifier = Modifier.weight(0.75f),
+                    modifier = Modifier
+                        .weight(0.75f)
+                        .height(50.dp),
                     cornerRadius = 14.dp,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     onClick = { showCurrencySheet = true }
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {

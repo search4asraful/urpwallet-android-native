@@ -1341,6 +1341,198 @@ fun UrpDateRangeDialog(
     )
 }
 
+/**
+ * Reusable swipeable month calendar supporting both single-date and date-range selection.
+ */
+@Composable
+fun UrpMonthCalendar(
+    initialMonth: YearMonth,
+    selectedStartDate: LocalDate?,
+    selectedEndDate: LocalDate? = selectedStartDate,
+    showTodayButton: Boolean = false,
+    pagerHeight: Dp = 232.dp,
+    onDateTap: (LocalDate) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = LocalUrpColors.current
+    val baseMonth = remember { YearMonth.now().minusMonths(120) }
+    val initialMonthOffset = remember(initialMonth) {
+        val diff = (initialMonth.year - baseMonth.year) * 12 + (initialMonth.monthValue - baseMonth.monthValue)
+        diff.coerceIn(0, 240)
+    }
+    val pagerState = rememberPagerState(initialPage = initialMonthOffset, pageCount = { 241 })
+    val scope = rememberCoroutineScope()
+    val visibleMonth = remember(pagerState.currentPage) { baseMonth.plusMonths(pagerState.currentPage.toLong()) }
+    val today = remember { LocalDate.now() }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "${visibleMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${visibleMonth.year}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showTodayButton) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(colors.cardSurfaceSubtle)
+                            .border(1.dp, colors.cardBorder, CircleShape)
+                            .clickable {
+                                onDateTap(today)
+                                val todayYm = YearMonth.from(today)
+                                val targetPage = ((todayYm.year - baseMonth.year) * 12 + (todayYm.monthValue - baseMonth.monthValue))
+                                    .coerceIn(0, 240)
+                                scope.launch { pagerState.animateScrollToPage(targetPage) }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            "Today",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardSurfaceSubtle)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable {
+                            if (pagerState.currentPage > 0) {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(colors.cardSurfaceSubtle)
+                        .border(1.dp, colors.cardBorder, CircleShape)
+                        .clickable {
+                            if (pagerState.currentPage < 240) {
+                                scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Next month", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { dayName ->
+                Text(
+                    text = dayName,
+                    modifier = Modifier.weight(1f),
+                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textMuted
+                )
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 0,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(pagerHeight)
+        ) { page ->
+            val month = remember(page) { baseMonth.plusMonths(page.toLong()) }
+            val firstDayOffset = remember(month) { month.atDay(1).dayOfWeek.value % 7 }
+            val daysInMonth = remember(month) { month.lengthOfMonth() }
+
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.SpaceEvenly
+            ) {
+                for (week in 0 until 6) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (dow in 0 until 7) {
+                            val dayNum = week * 7 + dow - firstDayOffset + 1
+                            if (dayNum in 1..daysInMonth) {
+                                val date = month.atDay(dayNum)
+                                val isStart = date == selectedStartDate
+                                val isEnd = date == selectedEndDate
+                                val isInRange = selectedStartDate != null && selectedEndDate != null &&
+                                    date.isAfter(selectedStartDate) && date.isBefore(selectedEndDate)
+                                val isToday = date == today
+
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .background(
+                                            if (isInRange) colors.primarySubtle else Color.Transparent
+                                        )
+                                        .clickable { onDateTap(date) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isStart || isEnd) colors.invertedSurface else Color.Transparent
+                                            )
+                                            .then(
+                                                if (isToday && !isStart && !isEnd) {
+                                                    Modifier.border(1.dp, colors.primary.copy(alpha = 0.5f), CircleShape)
+                                                } else {
+                                                    Modifier
+                                                }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = dayNum.toString(),
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isStart || isEnd || isToday) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isStart || isEnd -> colors.onInvertedSurface
+                                                isInRange -> colors.primary
+                                                else -> colors.textPrimary
+                                            }
+                                        )
+                                    }
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f).height(36.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun UrpCalendarDialogBody(
     titleLabel: String,
@@ -1356,16 +1548,6 @@ private fun UrpCalendarDialogBody(
     onConfirm: () -> Unit
 ) {
     val colors = LocalUrpColors.current
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val baseMonth = remember { YearMonth.now().minusMonths(120) }
-    val initialMonthOffset = remember(initialMonth) {
-        val diff = (initialMonth.year - baseMonth.year) * 12 + (initialMonth.monthValue - baseMonth.monthValue)
-        diff.coerceIn(0, 240)
-    }
-    val pagerState = rememberPagerState(initialPage = initialMonthOffset, pageCount = { 241 })
-    val scope = rememberCoroutineScope()
-    val visibleMonth = remember(pagerState.currentPage) { baseMonth.plusMonths(pagerState.currentPage.toLong()) }
-    val today = remember { LocalDate.now() }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -1403,134 +1585,14 @@ private fun UrpCalendarDialogBody(
 
                 Spacer(Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${visibleMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${visibleMonth.year}",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.textPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(
-                            onClick = {
-                                if (pagerState.currentPage > 0) {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage - 1) }
-                                }
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous month", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
-                        }
-                        IconButton(
-                            onClick = {
-                                if (pagerState.currentPage < 240) {
-                                    scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
-                                }
-                            },
-                            modifier = Modifier.size(32.dp)
-                        ) {
-                            Icon(Icons.Default.ChevronRight, contentDescription = "Next month", tint = colors.textPrimary, modifier = Modifier.size(20.dp))
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("Su", "Mo", "Tu", "We", "Th", "Fr", "Sa").forEach { dayName ->
-                        Text(
-                            text = dayName,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.textMuted
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(4.dp))
-
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 0,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(232.dp)
-                ) { page ->
-                    val month = remember(page) { baseMonth.plusMonths(page.toLong()) }
-                    val firstDayOffset = remember(month) { month.atDay(1).dayOfWeek.value % 7 }
-                    val daysInMonth = remember(month) { month.lengthOfMonth() }
-
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        for (week in 0 until 6) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                for (dow in 0 until 7) {
-                                    val dayNum = week * 7 + dow - firstDayOffset + 1
-                                    if (dayNum in 1..daysInMonth) {
-                                        val date = month.atDay(dayNum)
-                                        val isStart = date == startDate
-                                        val isEnd = date == endDate
-                                        val isInRange = startDate != null && endDate != null &&
-                                            date.isAfter(startDate) && date.isBefore(endDate)
-                                        val isToday = date == today
-
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(36.dp)
-                                                .background(
-                                                    if (isInRange) colors.primarySubtle else Color.Transparent
-                                                )
-                                                .clickable { onDateTap(date) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(32.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        if (isStart || isEnd) colors.invertedSurface else Color.Transparent
-                                                    )
-                                                    .then(
-                                                        if (isToday && !isStart && !isEnd) {
-                                                            Modifier.border(1.dp, colors.primary.copy(alpha = 0.5f), CircleShape)
-                                                        } else {
-                                                            Modifier
-                                                        }
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = dayNum.toString(),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (isStart || isEnd || isToday) FontWeight.Bold else FontWeight.Medium,
-                                                    color = when {
-                                                        isStart || isEnd -> colors.onInvertedSurface
-                                                        isInRange -> colors.primary
-                                                        else -> colors.textPrimary
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Spacer(Modifier.weight(1f).height(36.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                UrpMonthCalendar(
+                    initialMonth = initialMonth,
+                    selectedStartDate = startDate,
+                    selectedEndDate = endDate,
+                    showTodayButton = false,
+                    pagerHeight = 232.dp,
+                    onDateTap = onDateTap
+                )
 
                 Spacer(Modifier.height(10.dp))
 

@@ -12,6 +12,8 @@ import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.TransactionWithDetails
 import io.github.search4asraful.urpwallet.data.model.UpdateBillInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -29,6 +31,13 @@ class BillRepository(
         val payeeIdx = c.getColumnIndexOrThrow("payee")
         val nextTimeIdx = c.getColumnIndex("next_time")
         val currIdx = c.getColumnIndex("currency")
+        val tagIdsIdx = c.getColumnIndex("tag_ids")
+        val rawTagIds = if (tagIdsIdx >= 0 && !c.isNull(tagIdsIdx)) c.getString(tagIdsIdx) else null
+        val tagIds = if (!rawTagIds.isNullOrBlank()) {
+            runCatching { Json.decodeFromString<List<String>>(rawTagIds) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
         return BillSubscription(
             id = c.getString(c.getColumnIndexOrThrow("id")),
             name = c.getString(c.getColumnIndexOrThrow("name")),
@@ -43,6 +52,7 @@ class BillRepository(
             nextTime = if (nextTimeIdx < 0 || c.isNull(nextTimeIdx)) null else c.getString(nextTimeIdx),
             autoRecord = c.getInt(c.getColumnIndexOrThrow("auto_record")) != 0,
             isActive = c.getInt(c.getColumnIndexOrThrow("is_active")) != 0,
+            tagIds = tagIds,
             createdAt = c.getString(c.getColumnIndexOrThrow("created_at"))
         )
     }
@@ -67,6 +77,7 @@ class BillRepository(
             put("next_time", input.nextTime?.takeIf { it.isNotBlank() })
             put("auto_record", if (input.autoRecord) 1 else 0)
             put("is_active", if (input.isActive) 1 else 0)
+            put("tag_ids", Json.encodeToString(input.tagIds))
             put("created_at", now)
         }
         db.insertOrThrow("bills_subscriptions", null, cv)
@@ -77,7 +88,7 @@ class BillRepository(
         val db = dbHelper.readableDatabase
         return db.rawQuery(
             """
-            SELECT id, name, amount, currency, type, account_id, category_id, payee, frequency, next_date, next_time, auto_record, is_active, created_at
+            SELECT id, name, amount, currency, type, account_id, category_id, payee, frequency, next_date, next_time, auto_record, is_active, tag_ids, created_at
             FROM bills_subscriptions WHERE id = ?
             """.trimIndent(),
             arrayOf(id)
@@ -92,7 +103,7 @@ class BillRepository(
         val where = if (activeOnly) "WHERE b.is_active = 1" else ""
         val sql = """
             SELECT b.id, b.name, b.amount, b.currency, b.type, b.account_id, b.category_id, b.payee,
-                   b.frequency, b.next_date, b.next_time, b.auto_record, b.is_active, b.created_at,
+                   b.frequency, b.next_date, b.next_time, b.auto_record, b.is_active, b.tag_ids, b.created_at,
                    a.name AS account_name, a.currency AS account_currency,
                    c.name AS category_name, c.color AS category_color, c.icon AS category_icon
             FROM bills_subscriptions b
@@ -139,6 +150,7 @@ class BillRepository(
             put("next_time", if (input.updateNextTime) input.nextTime?.takeIf { it.isNotBlank() } else current.nextTime)
             put("auto_record", if (input.autoRecord ?: current.autoRecord) 1 else 0)
             put("is_active", if (input.isActive ?: current.isActive) 1 else 0)
+            put("tag_ids", Json.encodeToString(input.tagIds ?: current.tagIds))
         }
         db.update("bills_subscriptions", cv, "id = ?", arrayOf(id))
         return getBill(id)
@@ -221,7 +233,8 @@ class BillRepository(
                 date = scheduledDate,
                 time = scheduledTime,
                 payee = payeeName,
-                note = note
+                note = note,
+                tagIds = bill.tagIds
             )
         )
     }

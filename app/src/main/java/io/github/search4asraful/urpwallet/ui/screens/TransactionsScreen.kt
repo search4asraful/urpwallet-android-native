@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,7 +66,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +106,7 @@ import io.github.search4asraful.urpwallet.ui.components.UrpDateRangeDialog
 import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
+import io.github.search4asraful.urpwallet.ui.components.UrpTagPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.evaluateAmountExpression
 import io.github.search4asraful.urpwallet.ui.components.iconForName
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
@@ -381,9 +386,14 @@ fun TransactionsScreen(
                             else -> DateFormatUtils.formatDate(dateKey, state.dateFormat)
                         }
                         val dailyNet = txsForDate.sumOf { item ->
+                            val converted = CurrencyManager.convertCurrency(
+                                item.transaction.amount,
+                                item.transaction.currency,
+                                state.baseCurrency
+                            )
                             when (item.transaction.txType) {
-                                TransactionType.INCOME -> item.transaction.amount
-                                TransactionType.EXPENSE -> -item.transaction.amount
+                                TransactionType.INCOME -> converted
+                                TransactionType.EXPENSE -> -converted
                                 TransactionType.TRANSFER -> 0.0
                             }
                         }
@@ -875,6 +885,7 @@ fun TransactionFormModal(
 
     var showDialerSheet by remember { mutableStateOf(false) }
     var showDateTimeSheet by remember { mutableStateOf(false) }
+    var dateTimeSheetStartOnTime by remember { mutableStateOf(false) }
     var showAccountSheet by remember { mutableStateOf(false) }
     var showToAccountSheet by remember { mutableStateOf(false) }
     var showCategorySheet by remember { mutableStateOf(false) }
@@ -907,6 +918,15 @@ fun TransactionFormModal(
     val selectedCategory = filteredCats.firstOrNull { it.id == categoryId }
     val availableTags = tags.filter { it.status == TagStatus.ACTIVE || selectedTagIds.contains(it.id) }
     val selectedTags = availableTags.filter { selectedTagIds.contains(it.id) }
+    val txTypes = TransactionType.entries
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(
+        initialPage = txTypes.indexOf(txType).coerceAtLeast(0),
+        pageCount = { txTypes.size }
+    )
+    LaunchedEffect(pagerState.currentPage) {
+        txType = txTypes[pagerState.currentPage]
+    }
 
     UrpFullScreenModal(onDismiss = onDismiss) {
         // Top Bar: Close X (left), 3-way UrpSegmentedPill (center), soft-rose Trash (right, Edit mode)
@@ -928,9 +948,12 @@ fun TransactionFormModal(
             }
 
             UrpSegmentedPill(
-                options = TransactionType.entries.map { it to it.displayName },
+                options = txTypes.map { it to it.displayName },
                 selected = txType,
-                onSelect = { txType = it },
+                onSelect = { selected ->
+                    txType = selected
+                    scope.launch { pagerState.animateScrollToPage(txTypes.indexOf(selected)) }
+                },
                 modifier = Modifier.weight(1f)
             )
 
@@ -952,13 +975,26 @@ fun TransactionFormModal(
 
         Spacer(Modifier.height(12.dp))
 
-        Column(
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        ) { page ->
+            val pageTxType = txTypes[page]
+            val pageFilteredCats = categories.filter {
+                if (pageTxType == TransactionType.INCOME) it.categoryType == CategoryType.INCOME
+                else it.categoryType == CategoryType.EXPENSE
+            }
+            val pageSelectedCategory = pageFilteredCats.firstOrNull { it.id == categoryId }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
             // Hero Amount + Date/Time Card
             UrpBentoCard(
                 cornerRadius = 24.dp,
@@ -1014,7 +1050,10 @@ fun TransactionFormModal(
                                 .clip(CircleShape)
                                 .background(colors.cardSurfaceSubtle)
                                 .border(1.dp, colors.cardBorder, CircleShape)
-                                .clickable { showDateTimeSheet = true }
+                                .clickable {
+                                    dateTimeSheetStartOnTime = false
+                                    showDateTimeSheet = true
+                                }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1032,7 +1071,10 @@ fun TransactionFormModal(
                                 .clip(CircleShape)
                                 .background(colors.cardSurfaceSubtle)
                                 .border(1.dp, colors.cardBorder, CircleShape)
-                                .clickable { showDateTimeSheet = true }
+                                .clickable {
+                                    dateTimeSheetStartOnTime = true
+                                    showDateTimeSheet = true
+                                }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1061,7 +1103,7 @@ fun TransactionFormModal(
                     onClick = { showAccountSheet = true }
                 ) {
                     Text(
-                        if (txType == TransactionType.TRANSFER) "From Account" else "Account",
+                        if (pageTxType == TransactionType.TRANSFER) "From Account" else "Account",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted
                     )
@@ -1084,7 +1126,7 @@ fun TransactionFormModal(
                     }
                 }
 
-                if (txType == TransactionType.TRANSFER) {
+                if (pageTxType == TransactionType.TRANSFER) {
                     UrpBentoCard(
                         modifier = Modifier.weight(1f),
                         cornerRadius = 18.dp,
@@ -1133,7 +1175,7 @@ fun TransactionFormModal(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                selectedCategory?.name ?: "Uncategorized",
+                                pageSelectedCategory?.name ?: "Uncategorized",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.textPrimary,
@@ -1248,7 +1290,7 @@ fun TransactionFormModal(
                     }
 
                     // Warranty Pill (Expense only)
-                    if (txType == TransactionType.EXPENSE) {
+                    if (pageTxType == TransactionType.EXPENSE) {
                         val wMonths = warrantyStr.toIntOrNull() ?: 0
                         val wLabel = if (wMonths > 0) "${wMonths}m warranty" else "Warranty"
                         Box(
@@ -1308,6 +1350,7 @@ fun TransactionFormModal(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -1371,6 +1414,7 @@ fun TransactionFormModal(
             initialIsoDate = dateStr,
             initialTime24 = timeStr,
             showTimePicker = true,
+            startOnTime = dateTimeSheetStartOnTime,
             onDismiss = { showDateTimeSheet = false },
             onApply = { pickedDate, pickedTime ->
                 dateStr = pickedDate
@@ -1501,68 +1545,14 @@ fun TransactionFormModal(
     }
 
     if (showTagsSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showTagsSheet = false },
-            containerColor = colors.cardSurface,
-            contentColor = colors.textPrimary,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = colors.cardBorder) }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Select Tags", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { showTagsSheet = false }) {
-                        Text("Done", fontWeight = FontWeight.Bold, color = colors.primary)
-                    }
-                }
-                if (availableTags.isEmpty()) {
-                    Text("No tags created yet.", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        availableTags.forEach { tag ->
-                            val isSelected = selectedTagIds.contains(tag.id)
-                            val dotColor = parseHexColor(tag.color, colors.primary)
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) dotColor.copy(alpha = 0.18f) else colors.cardSurfaceSubtle)
-                                    .border(1.dp, if (isSelected) dotColor else colors.cardBorder, CircleShape)
-                                    .clickable {
-                                        selectedTagIds = if (isSelected) selectedTagIds - tag.id else selectedTagIds + tag.id
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                                Text(
-                                    "#${tag.name}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) dotColor else colors.textPrimary
-                                )
-                                if (isSelected) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = dotColor, modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        UrpTagPickerSheet(
+            tags = availableTags,
+            selectedTagIds = selectedTagIds,
+            onToggleTag = { tagId ->
+                selectedTagIds = if (selectedTagIds.contains(tagId)) selectedTagIds - tagId else selectedTagIds + tagId
+            },
+            onDismiss = { showTagsSheet = false }
+        )
     }
 }
 

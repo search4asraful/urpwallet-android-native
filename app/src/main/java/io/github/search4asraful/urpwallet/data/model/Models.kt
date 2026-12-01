@@ -286,6 +286,7 @@ data class TransactionFilter(
 enum class BudgetPeriod(val dbValue: String, val displayName: String) {
     @SerialName("monthly") MONTHLY("monthly", "Monthly"),
     @SerialName("weekly") WEEKLY("weekly", "Weekly"),
+    @SerialName("yearly") YEARLY("yearly", "Yearly"),
     @SerialName("one_time") ONE_TIME("one_time", "One Time");
 
     companion object {
@@ -372,6 +373,7 @@ data class BillSubscription(
     @SerialName("next_time") val nextTime: String? = null,
     @SerialName("auto_record") val autoRecord: Boolean = false,
     @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("tag_ids") val tagIds: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String
 )
 
@@ -397,7 +399,8 @@ data class CreateBillInput(
     val nextDate: String,
     val nextTime: String? = null,
     val autoRecord: Boolean = false,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val tagIds: List<String> = emptyList()
 )
 
 data class UpdateBillInput(
@@ -415,7 +418,8 @@ data class UpdateBillInput(
     val nextTime: String? = null,
     val updateNextTime: Boolean = false,
     val autoRecord: Boolean? = null,
-    val isActive: Boolean? = null
+    val isActive: Boolean? = null,
+    val tagIds: List<String>? = null
 )
 
 @Serializable

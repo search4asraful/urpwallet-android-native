@@ -26,6 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -60,6 +63,7 @@ import io.github.search4asraful.urpwallet.data.model.TransactionFilter
 import io.github.search4asraful.urpwallet.data.model.TransactionType
 import io.github.search4asraful.urpwallet.data.model.UpdateBudgetInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
+import io.github.search4asraful.urpwallet.logic.DateFormatUtils
 import io.github.search4asraful.urpwallet.ui.WalletUiState
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.PickerOption
@@ -73,10 +77,16 @@ import io.github.search4asraful.urpwallet.ui.components.UrpFullScreenModal
 import io.github.search4asraful.urpwallet.ui.components.UrpPickerSheet
 import io.github.search4asraful.urpwallet.ui.components.UrpProgressBar
 import io.github.search4asraful.urpwallet.ui.components.UrpSegmentedPill
+import io.github.search4asraful.urpwallet.ui.components.UrpSelectableChip
 import io.github.search4asraful.urpwallet.ui.components.parseHexColor
 import io.github.search4asraful.urpwallet.ui.theme.LocalUrpColors
 import io.github.search4asraful.urpwallet.ui.theme.UrpTextStyles
+import java.time.DayOfWeek
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 @Composable
 fun BudgetsScreen(
@@ -349,6 +359,7 @@ fun BudgetFormModal(
     onDelete: (() -> Unit)? = null
 ) {
     val ym = YearMonth.now()
+    val today = remember { LocalDate.now() }
     var name by remember { mutableStateOf(existing?.budget?.name ?: "") }
     var amountStr by remember { mutableStateOf(existing?.budget?.amount?.toString() ?: "") }
     var currency by remember { mutableStateOf(existing?.budget?.currency?.takeIf { it.isNotBlank() } ?: defaultCurrency) }
@@ -360,10 +371,45 @@ fun BudgetFormModal(
             } ?: emptyList()
         )
     }
+    var selectedMonth by remember {
+        mutableStateOf(
+            existing?.budget?.startDate?.let { runCatching { YearMonth.from(LocalDate.parse(it)) }.getOrNull() } ?: ym
+        )
+    }
+    var selectedWeekStart by remember {
+        mutableStateOf(
+            existing?.budget?.startDate?.let {
+                runCatching { LocalDate.parse(it).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }.getOrNull()
+            } ?: today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        )
+    }
+    var selectedYear by remember {
+        mutableStateOf(
+            existing?.budget?.startDate?.let { runCatching { LocalDate.parse(it).year }.getOrNull() } ?: today.year
+        )
+    }
     var startDate by remember { mutableStateOf(existing?.budget?.startDate ?: ym.atDay(1).toString()) }
     var endDate by remember { mutableStateOf(existing?.budget?.endDate ?: ym.atEndOfMonth().toString()) }
     var showCurrencySheet by remember { mutableStateOf(false) }
     var showCategoriesSheet by remember { mutableStateOf(false) }
+
+    fun syncPeriodDates(targetPeriod: BudgetPeriod) {
+        when (targetPeriod) {
+            BudgetPeriod.MONTHLY -> {
+                startDate = selectedMonth.atDay(1).toString()
+                endDate = selectedMonth.atEndOfMonth().toString()
+            }
+            BudgetPeriod.WEEKLY -> {
+                startDate = selectedWeekStart.toString()
+                endDate = selectedWeekStart.plusDays(6).toString()
+            }
+            BudgetPeriod.YEARLY -> {
+                startDate = LocalDate.of(selectedYear, 1, 1).toString()
+                endDate = LocalDate.of(selectedYear, 12, 31).toString()
+            }
+            BudgetPeriod.ONE_TIME -> Unit
+        }
+    }
 
     val colors = LocalUrpColors.current
     val canSave = name.isNotBlank() && (amountStr.toDoubleOrNull() ?: 0.0) > 0.0
@@ -429,7 +475,10 @@ fun BudgetFormModal(
             UrpSegmentedPill(
                 options = BudgetPeriod.entries.map { it to it.displayName },
                 selected = period,
-                onSelect = { period = it }
+                onSelect = { newPeriod ->
+                    period = newPeriod
+                    syncPeriodDates(newPeriod)
+                }
             )
 
             // 2-Column Bento Row: Budget Name + Currency
@@ -487,21 +536,104 @@ fun BudgetFormModal(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                UrpDatePickerField(
-                    label = "Start Date",
-                    isoDate = startDate,
-                    dateFormat = dateFormat,
-                    onDateSelected = { startDate = it },
-                    modifier = Modifier.weight(1f)
-                )
-                UrpDatePickerField(
-                    label = "End Date",
-                    isoDate = endDate,
-                    dateFormat = dateFormat,
-                    onDateSelected = { endDate = it },
-                    modifier = Modifier.weight(1f)
-                )
+            UrpBentoCard(
+                cornerRadius = 18.dp,
+                containerColor = colors.cardSurfaceSubtle,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (period) {
+                        BudgetPeriod.MONTHLY -> {
+                            BudgetPeriodStepper(
+                                title = "${selectedMonth.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${selectedMonth.year}",
+                                rangeText = "${DateFormatUtils.formatDate(startDate, dateFormat)} – ${DateFormatUtils.formatDate(endDate, dateFormat)}",
+                                onPrev = {
+                                    selectedMonth = selectedMonth.minusMonths(1)
+                                    syncPeriodDates(BudgetPeriod.MONTHLY)
+                                },
+                                onNext = {
+                                    selectedMonth = selectedMonth.plusMonths(1)
+                                    syncPeriodDates(BudgetPeriod.MONTHLY)
+                                }
+                            )
+                            Text(
+                                "Covers the full calendar month from the 1st to the last day.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+
+                        BudgetPeriod.WEEKLY -> {
+                            BudgetPeriodStepper(
+                                title = "Week of ${DateFormatUtils.formatDate(startDate, dateFormat)}",
+                                rangeText = "${DateFormatUtils.formatDate(startDate, dateFormat)} – ${DateFormatUtils.formatDate(endDate, dateFormat)}",
+                                onPrev = {
+                                    selectedWeekStart = selectedWeekStart.minusWeeks(1)
+                                    syncPeriodDates(BudgetPeriod.WEEKLY)
+                                },
+                                onNext = {
+                                    selectedWeekStart = selectedWeekStart.plusWeeks(1)
+                                    syncPeriodDates(BudgetPeriod.WEEKLY)
+                                }
+                            )
+                            Text(
+                                "Covers a full 7-day week from Monday to Sunday.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+
+                        BudgetPeriod.YEARLY -> {
+                            BudgetPeriodStepper(
+                                title = selectedYear.toString(),
+                                rangeText = "${DateFormatUtils.formatDate(startDate, dateFormat)} – ${DateFormatUtils.formatDate(endDate, dateFormat)}",
+                                onPrev = {
+                                    selectedYear = (selectedYear - 1).coerceAtLeast(1970)
+                                    syncPeriodDates(BudgetPeriod.YEARLY)
+                                },
+                                onNext = {
+                                    selectedYear = (selectedYear + 1).coerceAtMost(2100)
+                                    syncPeriodDates(BudgetPeriod.YEARLY)
+                                }
+                            )
+                            Text(
+                                "Covers the full calendar year from Jan 1 to Dec 31.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+
+                        BudgetPeriod.ONE_TIME -> {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                UrpDatePickerField(
+                                    label = "Start Date",
+                                    isoDate = startDate,
+                                    dateFormat = dateFormat,
+                                    onDateSelected = { picked ->
+                                        startDate = picked
+                                        if (endDate < picked) endDate = picked
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                UrpDatePickerField(
+                                    label = "End Date",
+                                    isoDate = endDate,
+                                    dateFormat = dateFormat,
+                                    onDateSelected = { picked ->
+                                        endDate = picked
+                                        if (startDate > picked) startDate = picked
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            Text(
+                                "Pick any custom start and end dates from the calendar.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                        }
+                    }
+                }
             }
 
             val selectedCatNames = categories.filter { selectedCatIds.contains(it.id) }.map { it.name }
@@ -608,33 +740,53 @@ fun BudgetFormModal(
                         categories.forEach { cat ->
                             val isSelected = selectedCatIds.contains(cat.id)
                             val dotColor = parseHexColor(cat.color, colors.primary)
-                            Row(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) dotColor.copy(alpha = 0.18f) else colors.cardSurfaceSubtle)
-                                    .border(1.dp, if (isSelected) dotColor else colors.cardBorder, CircleShape)
-                                    .clickable {
-                                        selectedCatIds = if (isSelected) selectedCatIds - cat.id else selectedCatIds + cat.id
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
-                                Text(
-                                    cat.name,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) dotColor else colors.textPrimary
-                                )
-                                if (isSelected) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = dotColor, modifier = Modifier.size(14.dp))
+                            UrpSelectableChip(
+                                label = cat.name,
+                                dotColor = dotColor,
+                                selected = isSelected,
+                                onClick = {
+                                    selectedCatIds = if (isSelected) selectedCatIds - cat.id else selectedCatIds + cat.id
                                 }
-                            }
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BudgetPeriodStepper(
+    title: String,
+    rangeText: String,
+    onPrev: () -> Unit,
+    onNext: () -> Unit
+) {
+    val colors = LocalUrpColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onPrev, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.ChevronLeft, contentDescription = "Previous", tint = colors.textPrimary)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.textPrimary
+            )
+            Text(
+                rangeText,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted
+            )
+        }
+        IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.ChevronRight, contentDescription = "Next", tint = colors.textPrimary)
         }
     }
 }
