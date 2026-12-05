@@ -76,7 +76,8 @@ fun ArithmeticDialerSheet(
     val colors = LocalUrpColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var expr by remember(initialAmount) {
-        mutableStateOf(if (initialAmount == "0" || initialAmount == "0.0") "" else initialAmount)
+        val capped = CurrencyManager.capDecimalString(initialAmount)
+        mutableStateOf(if (capped == "0.00" || capped == "0.0" || capped == "0") "" else capped)
     }
     val operators = setOf('+', '-', '*', '/')
     val currencySymbol = remember(currencyCode) {

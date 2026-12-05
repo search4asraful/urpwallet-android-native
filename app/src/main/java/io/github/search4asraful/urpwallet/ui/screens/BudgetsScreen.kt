@@ -361,7 +361,7 @@ fun BudgetFormModal(
     val ym = YearMonth.now()
     val today = remember { LocalDate.now() }
     var name by remember { mutableStateOf(existing?.budget?.name ?: "") }
-    var amountStr by remember { mutableStateOf(existing?.budget?.amount?.toString() ?: "") }
+    var amountStr by remember { mutableStateOf(existing?.budget?.amount?.let { CurrencyManager.formatDecimal(it) } ?: "") }
     var currency by remember { mutableStateOf(existing?.budget?.currency?.takeIf { it.isNotBlank() } ?: defaultCurrency) }
     var period by remember { mutableStateOf(existing?.budget?.period ?: BudgetPeriod.MONTHLY) }
     var selectedCatIds by remember {

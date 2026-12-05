@@ -474,7 +474,7 @@ private fun ShoppingItemFormModal(
     val colors = LocalUrpColors.current
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var quantity by remember { mutableStateOf(existing?.quantity ?: "") }
-    var priceStr by remember { mutableStateOf(existing?.estimatedPrice?.toString() ?: "") }
+    var priceStr by remember { mutableStateOf(existing?.estimatedPrice?.let { CurrencyManager.formatDecimal(it) } ?: "") }
     var category by remember { mutableStateOf(existing?.category ?: "") }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var priority by remember { mutableStateOf(existing?.priority ?: ShoppingPriority.NORMAL) }

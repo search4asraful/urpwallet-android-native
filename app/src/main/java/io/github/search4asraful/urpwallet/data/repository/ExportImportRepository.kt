@@ -116,6 +116,7 @@ class ExportImportRepository(
                     put("type", a.accountType.dbValue)
                     put("currency", a.currency)
                     put("balance", a.balance)
+                    put("initial_balance", a.initialBalance)
                     put("color", a.color)
                     put("icon", a.icon)
                     put("is_archived", if (a.isArchived) 1 else 0)

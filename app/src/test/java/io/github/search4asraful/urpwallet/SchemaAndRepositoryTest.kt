@@ -5,6 +5,7 @@ import io.github.search4asraful.urpwallet.data.db.WalletDbHelper
 import io.github.search4asraful.urpwallet.data.model.AccountType
 import io.github.search4asraful.urpwallet.data.model.BillFrequency
 import io.github.search4asraful.urpwallet.data.model.BudgetPeriod
+import io.github.search4asraful.urpwallet.data.model.CategoryType
 import io.github.search4asraful.urpwallet.data.model.CreateAccountInput
 import io.github.search4asraful.urpwallet.data.model.CreateBillInput
 import io.github.search4asraful.urpwallet.data.model.CreateBudgetInput
@@ -18,6 +19,7 @@ import io.github.search4asraful.urpwallet.data.model.DebtType
 import io.github.search4asraful.urpwallet.data.model.GoalStatus
 import io.github.search4asraful.urpwallet.data.model.ShoppingPriority
 import io.github.search4asraful.urpwallet.data.model.TransactionType
+import io.github.search4asraful.urpwallet.data.model.UpdateAccountInput
 import io.github.search4asraful.urpwallet.data.model.UpdateTransactionInput
 import io.github.search4asraful.urpwallet.data.repository.AccountRepository
 import io.github.search4asraful.urpwallet.data.repository.BillRepository
@@ -98,7 +100,7 @@ class SchemaAndRepositoryTest {
         val versions = dbHelper.readableDatabase.rawQuery("SELECT version FROM schema_migrations ORDER BY version", null).use { c ->
             buildList { while (c.moveToNext()) add(c.getInt(0)) }
         }
-        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7), versions)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6, 7, 8), versions)
     }
 
     @Test
@@ -381,5 +383,68 @@ class SchemaAndRepositoryTest {
         val exported = exportImportRepo.exportFullBackup()
         assertTrue(exported.settings.none { it.first.startsWith("gdrive_") })
         assertTrue(exported.settings.none { it.first.startsWith(GDriveCredentialVault.VAULT_KEY_PREFIX) })
+    }
+
+    @Test
+    fun testAccountInitialBalanceAndRecalculateBalance() {
+        val checking = accountRepo.createAccount(
+            CreateAccountInput(
+                name = "Checking",
+                accountType = AccountType.BANK,
+                initialBalance = 1000.0,
+                currency = "BDT"
+            )
+        )
+        val savings = accountRepo.createAccount(
+            CreateAccountInput(
+                name = "Savings",
+                accountType = AccountType.SAVINGS,
+                initialBalance = 500.0,
+                currency = "BDT"
+            )
+        )
+        assertEquals(1000.0, checking.initialBalance, 0.01)
+        assertEquals(1000.0, checking.balance, 0.01)
+
+        val expCat = categoryRepo.listCategories(CategoryType.EXPENSE).first()
+        val incCat = categoryRepo.listCategories(CategoryType.INCOME).first()
+
+        // +600 income, -150 expense, -200 transfer out -> checking = 1000 + 600 - 150 - 200 = 1250
+        txRepo.createTransaction(CreateTransactionInput(accountId = checking.id, categoryId = incCat.id, txType = TransactionType.INCOME, amount = 600.0, date = "2026-12-01"))
+        txRepo.createTransaction(CreateTransactionInput(accountId = checking.id, categoryId = expCat.id, txType = TransactionType.EXPENSE, amount = 150.0, date = "2026-12-02"))
+        txRepo.createTransaction(CreateTransactionInput(accountId = checking.id, toAccountId = savings.id, txType = TransactionType.TRANSFER, amount = 200.0, date = "2026-12-03"))
+
+        // Updating initial_balance alone automatically recalculates current balance (+250 txDelta)
+        val afterInitEdit = accountRepo.updateAccount(checking.id, UpdateAccountInput(initialBalance = 1500.0))
+        assertEquals(1500.0, afterInitEdit.initialBalance, 0.01)
+        assertEquals(1750.0, afterInitEdit.balance, 0.01)
+
+        // Updating current balance alone automatically updates initial_balance (vice-versa)
+        val afterBalEdit = accountRepo.updateAccount(checking.id, UpdateAccountInput(balance = 2000.0))
+        assertEquals(2000.0, afterBalEdit.balance, 0.01)
+        assertEquals(1750.0, afterBalEdit.initialBalance, 0.01)
+
+        // Manually corrupt balance in DB to simulate drift, then recalculate
+        dbHelper.writableDatabase.execSQL("UPDATE accounts SET balance = 9999.0 WHERE id = ?", arrayOf(checking.id))
+        dbHelper.writableDatabase.execSQL("UPDATE accounts SET balance = 1234.0 WHERE id = ?", arrayOf(savings.id))
+        assertEquals(9999.0, accountRepo.getAccount(checking.id).balance, 0.01)
+
+        // Recalculate both accounts from initial_balance + transactions
+        val recalcChecking = accountRepo.recalculateBalance(checking.id)
+        val recalcSavings = accountRepo.recalculateBalance(savings.id)
+        assertEquals(2000.0, recalcChecking.balance, 0.01)
+        assertEquals(700.0, recalcSavings.balance, 0.01)
+
+        // Recalculate with an updated initial_balance
+        val recalcWithNewInit = accountRepo.recalculateBalance(checking.id, initialBalance = 2000.0)
+        assertEquals(2000.0, recalcWithNewInit.initialBalance, 0.01)
+        assertEquals(2250.0, recalcWithNewInit.balance, 0.01)
+
+        // Export/import preserves initial_balance
+        val backup = exportImportRepo.exportFullBackup()
+        exportImportRepo.importFullBackup(backup)
+        val importedChecking = accountRepo.getAccount(checking.id)
+        assertEquals(2000.0, importedChecking.initialBalance, 0.01)
+        assertEquals(2250.0, importedChecking.balance, 0.01)
     }
 }

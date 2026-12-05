@@ -14,7 +14,7 @@ class WalletDbHelper(
 
     companion object {
         const val DEFAULT_DB_NAME = "wallet.db"
-        const val DATABASE_VERSION = 7
+        const val DATABASE_VERSION = 8
 
         private val MIGRATION_1_STATEMENTS = listOf(
             """
@@ -407,6 +407,32 @@ class WalletDbHelper(
                 db.execSQL(
                     "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
                     arrayOf(7, "add_bill_tag_ids", now)
+                )
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+        }
+
+        if (!applied.contains(8)) {
+            db.beginTransaction()
+            try {
+                var hasInitialBalance = false
+                db.rawQuery("PRAGMA table_info(accounts)", null).use { c ->
+                    val nameIdx = c.getColumnIndex("name")
+                    while (c.moveToNext()) {
+                        if (nameIdx >= 0 && c.getString(nameIdx) == "initial_balance") {
+                            hasInitialBalance = true
+                            break
+                        }
+                    }
+                }
+                if (!hasInitialBalance) {
+                    db.execSQL("ALTER TABLE accounts ADD COLUMN initial_balance REAL NOT NULL DEFAULT 0.0")
+                }
+                db.execSQL(
+                    "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+                    arrayOf(8, "add_account_initial_balance", now)
                 )
                 db.setTransactionSuccessful()
             } finally {

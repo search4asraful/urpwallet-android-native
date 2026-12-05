@@ -858,7 +858,9 @@ fun UrpAmountInputCard(
     currencySymbol: String = "",
     accentColor: Color? = null,
     allowNegative: Boolean = false,
-    inlineDialer: Boolean = false
+    inlineDialer: Boolean = false,
+    subtitle: String? = null,
+    onClickOverride: (() -> Unit)? = null
 ) {
     val colors = LocalUrpColors.current
     val tint = accentColor ?: colors.primary
@@ -869,7 +871,7 @@ fun UrpAmountInputCard(
         cornerRadius = 24.dp,
         subtleGradient = true,
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-        onClick = if (!inlineDialer) ({ showDialerModal = true }) else null
+        onClick = if (!inlineDialer) ({ onClickOverride?.invoke() ?: run { showDialerModal = true } }) else null
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -894,12 +896,23 @@ fun UrpAmountInputCard(
             if (currencySymbol.isNotBlank()) {
                 Text(currencySymbol, style = UrpTextStyles.amountLarge, color = tint)
             }
+            val displayValue = remember(value) {
+                if (value.isEmpty()) "0.00" else CurrencyManager.capDecimalString(value)
+            }
             Text(
-                text = value.ifEmpty { "0.00" },
+                text = displayValue,
                 style = UrpTextStyles.amountHero,
                 color = if (value.isEmpty()) colors.textMuted.copy(alpha = 0.45f) else colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted
             )
         }
     }

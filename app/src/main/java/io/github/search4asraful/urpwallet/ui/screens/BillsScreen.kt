@@ -438,7 +438,7 @@ fun BillFormModal(
 ) {
     val b = existing?.bill
     var name by remember { mutableStateOf(b?.name ?: "") }
-    var amountStr by remember { mutableStateOf(b?.amount?.toString() ?: "") }
+    var amountStr by remember { mutableStateOf(b?.amount?.let { CurrencyManager.formatDecimal(it) } ?: "") }
     var billType by remember { mutableStateOf(b?.billType ?: TransactionType.EXPENSE) }
     var accountId by remember { mutableStateOf(b?.accountId ?: accounts.firstOrNull()?.id ?: "") }
     val selectedAccount = accounts.firstOrNull { it.id == accountId }

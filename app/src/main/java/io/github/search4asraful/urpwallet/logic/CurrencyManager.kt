@@ -65,11 +65,30 @@ object CurrencyManager {
         else -> "$"
     }
 
+    fun roundToTwoDecimals(amount: Double): Double {
+        if (!amount.isFinite()) return 0.0
+        val rounded = round(amount * 100.0) / 100.0
+        return if (rounded == -0.0) 0.0 else rounded
+    }
+
+    fun formatDecimal(amount: Double): String {
+        val rounded = roundToTwoDecimals(amount)
+        return String.format(java.util.Locale.US, "%.2f", rounded)
+    }
+
+    fun capDecimalString(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val parsed = trimmed.toDoubleOrNull() ?: return trimmed
+        return formatDecimal(parsed)
+    }
+
     fun formatCurrency(amount: Double, currency: String, privacyMode: Boolean): String {
         if (privacyMode) return "******"
 
-        val isNegative = amount < 0.0
-        val absAmount = abs(amount)
+        val rounded = roundToTwoDecimals(amount)
+        val isNegative = rounded < 0.0
+        val absAmount = abs(rounded)
         val formattedNumber = when (currency) {
             "JPY", "KRW" -> String.format(java.util.Locale.US, "%.0f", absAmount)
             else -> String.format(java.util.Locale.US, "%.2f", absAmount)

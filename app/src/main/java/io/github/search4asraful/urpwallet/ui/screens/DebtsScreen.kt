@@ -352,7 +352,7 @@ fun DebtFormModal(
 ) {
     var type by remember { mutableStateOf(existing?.debtType ?: DebtType.DEBT_I_OWE) }
     var person by remember { mutableStateOf(existing?.personName ?: "") }
-    var amountStr by remember { mutableStateOf(existing?.amount?.toString() ?: "") }
+    var amountStr by remember { mutableStateOf(existing?.amount?.let { CurrencyManager.formatDecimal(it) } ?: "") }
     var accountId by remember { mutableStateOf(existing?.accountId ?: "") }
     var currency by remember {
         mutableStateOf(
@@ -361,7 +361,7 @@ fun DebtFormModal(
                 ?: baseCurrency
         )
     }
-    var settledStr by remember { mutableStateOf((existing?.settledAmount ?: 0.0).toString()) }
+    var settledStr by remember { mutableStateOf(CurrencyManager.formatDecimal(existing?.settledAmount ?: 0.0)) }
     var dueDate by remember { mutableStateOf(existing?.dueDate ?: "") }
     var notes by remember { mutableStateOf(existing?.notes ?: "") }
     var showAmountDialer by remember { mutableStateOf(false) }
@@ -651,7 +651,7 @@ fun RepayDebtModal(
     val colors = LocalUrpColors.current
     val debtCurr = debt.currency?.takeIf { it.isNotBlank() } ?: baseCurrency
     val remaining = (debt.amount - debt.settledAmount).coerceAtLeast(0.0)
-    var payStr by remember { mutableStateOf(remaining.toString()) }
+    var payStr by remember { mutableStateOf(CurrencyManager.formatDecimal(remaining)) }
     var accountId by remember { mutableStateOf(debt.accountId ?: accounts.firstOrNull()?.id ?: "") }
     var showAccountSheet by remember { mutableStateOf(false) }
 

@@ -447,8 +447,8 @@ private fun GoalFormModal(
 ) {
     val colors = LocalUrpColors.current
     var name by remember { mutableStateOf(existing?.name ?: "") }
-    var targetStr by remember { mutableStateOf(existing?.targetAmount?.toString() ?: "") }
-    var currentStr by remember { mutableStateOf(existing?.currentAmount?.toString() ?: "0") }
+    var targetStr by remember { mutableStateOf(existing?.targetAmount?.let { CurrencyManager.formatDecimal(it) } ?: "") }
+    var currentStr by remember { mutableStateOf(existing?.currentAmount?.let { CurrencyManager.formatDecimal(it) } ?: "0.00") }
     var currency by remember { mutableStateOf(existing?.currency ?: baseCurrency) }
     var deadline by remember { mutableStateOf(existing?.deadline ?: "") }
     var color by remember { mutableStateOf(existing?.color ?: GOAL_COLORS.first()) }

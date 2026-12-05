@@ -479,6 +479,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         container.accountRepository.deleteAccount(id)
     }
 
+    fun recalculateAccountBalance(id: String, initialBalance: Double? = null) = runDbOp("Balance recalculated") {
+        container.accountRepository.recalculateBalance(id, initialBalance)
+    }
+
     // Category CRUD
     fun createCategory(input: CreateCategoryInput) = runDbOp("Category added") {
         container.categoryRepository.createCategory(input)

@@ -27,14 +27,17 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,7 @@ import io.github.search4asraful.urpwallet.data.model.CreateAccountInput
 import io.github.search4asraful.urpwallet.data.model.UpdateAccountInput
 import io.github.search4asraful.urpwallet.logic.CurrencyManager
 import io.github.search4asraful.urpwallet.ui.WalletUiState
+import io.github.search4asraful.urpwallet.ui.components.ArithmeticDialerSheet
 import io.github.search4asraful.urpwallet.ui.components.ConfirmDeleteDialog
 import io.github.search4asraful.urpwallet.ui.components.PickerOption
 import io.github.search4asraful.urpwallet.ui.components.StatusPill
@@ -71,11 +75,15 @@ fun AccountsScreen(
     state: WalletUiState,
     onCreateAccount: (CreateAccountInput) -> Unit,
     onUpdateAccount: (String, UpdateAccountInput) -> Unit,
-    onDeleteAccount: (String) -> Unit
+    onDeleteAccount: (String) -> Unit,
+    onRecalculateAccount: (String, Double?) -> Unit = { _, _ -> }
 ) {
     val colors = LocalUrpColors.current
     var showAdd by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Account?>(null) }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    val editing = remember(editingId, state.accounts) {
+        editingId?.let { id -> state.accounts.firstOrNull { it.id == id } }
+    }
     var deleting by remember { mutableStateOf<Account?>(null) }
     var showArchived by remember { mutableStateOf(false) }
 
@@ -174,7 +182,11 @@ fun AccountsScreen(
                         )
                         UrpBentoCard(cornerRadius = 20.dp, contentPadding = PaddingValues(0.dp)) {
                             accs.forEachIndexed { idx, acc ->
-                                AccountRowContent(acc = acc, onClick = { editing = acc })
+                                AccountRowContent(
+                                    acc = acc,
+                                    onClick = { editingId = acc.id },
+                                    onRecalculate = { onRecalculateAccount(acc.id, null) }
+                                )
                                 if (idx < accs.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
                                 }
@@ -210,7 +222,11 @@ fun AccountsScreen(
                         if (showArchived) {
                             HorizontalDivider(color = colors.cardBorder)
                             archived.forEachIndexed { idx, acc ->
-                                AccountRowContent(acc = acc, onClick = { editing = acc })
+                                AccountRowContent(
+                                    acc = acc,
+                                    onClick = { editingId = acc.id },
+                                    onRecalculate = { onRecalculateAccount(acc.id, null) }
+                                )
                                 if (idx < archived.lastIndex) {
                                     HorizontalDivider(modifier = Modifier.padding(horizontal = 14.dp), color = colors.cardBorder)
                                 }
@@ -228,23 +244,46 @@ fun AccountsScreen(
             defaultCurrency = state.baseCurrency,
             onDismiss = {
                 showAdd = false
-                editing = null
+                editingId = null
             },
-            onSave = { name, type, currency, balance, color, isArch ->
+            onSave = { name, type, currency, initialBalance, balance, color, isArch ->
                 val cur = editing
                 val icon = defaultIconForAccountType(type)
                 if (cur == null) {
-                    onCreateAccount(CreateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color, icon = icon))
+                    val init = initialBalance ?: 0.0
+                    onCreateAccount(
+                        CreateAccountInput(
+                            name = name,
+                            accountType = type,
+                            currency = currency,
+                            balance = init,
+                            initialBalance = init,
+                            color = color,
+                            icon = icon
+                        )
+                    )
                 } else {
-                    onUpdateAccount(cur.id, UpdateAccountInput(name = name, accountType = type, currency = currency, balance = balance, color = color, icon = icon, isArchived = isArch))
+                    onUpdateAccount(
+                        cur.id,
+                        UpdateAccountInput(
+                            name = name,
+                            accountType = type,
+                            currency = currency,
+                            balance = balance,
+                            initialBalance = initialBalance,
+                            color = color,
+                            icon = icon,
+                            isArchived = isArch
+                        )
+                    )
                 }
                 showAdd = false
-                editing = null
+                editingId = null
             },
             onDelete = editing?.let { acc ->
                 {
                     deleting = acc
-                    editing = null
+                    editingId = null
                 }
             }
         )
@@ -275,7 +314,11 @@ private fun defaultIconForAccountType(type: AccountType): String = when (type) {
 }
 
 @Composable
-private fun AccountRowContent(acc: Account, onClick: () -> Unit) {
+private fun AccountRowContent(
+    acc: Account,
+    onClick: () -> Unit,
+    onRecalculate: () -> Unit
+) {
     val colors = LocalUrpColors.current
     val accColor = parseHexColor(acc.color, colors.primary)
     val effectiveIcon = if (acc.icon == "Wallet" && acc.accountType != AccountType.CASH) {
@@ -328,7 +371,24 @@ private fun AccountRowContent(acc: Account, onClick: () -> Unit) {
             style = UrpTextStyles.amountMedium,
             color = if (acc.balance < 0) colors.danger else colors.textPrimary
         )
+        Spacer(Modifier.width(4.dp))
+        IconButton(
+            onClick = onRecalculate,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                Icons.Default.Refresh,
+                contentDescription = "Recalculate balance",
+                tint = colors.textMuted,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
+}
+
+private enum class BalanceEditTarget {
+    CURRENT,
+    INITIAL
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -337,15 +397,23 @@ fun AccountFormModal(
     existing: Account?,
     defaultCurrency: String,
     onDismiss: () -> Unit,
-    onSave: (String, AccountType, String, Double, String, Boolean) -> Unit,
+    onSave: (String, AccountType, String, Double?, Double?, String, Boolean) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
-    var name by remember { mutableStateOf(existing?.name ?: "") }
-    var type by remember { mutableStateOf(existing?.accountType ?: AccountType.BANK) }
-    var currency by remember { mutableStateOf(existing?.currency ?: defaultCurrency) }
-    var balanceStr by remember { mutableStateOf((existing?.balance ?: 0.0).toString()) }
-    var color by remember { mutableStateOf(existing?.color ?: "#10B981") }
-    var isArchived by remember { mutableStateOf(existing?.isArchived ?: false) }
+    var name by remember(existing?.id) { mutableStateOf(existing?.name ?: "") }
+    var type by remember(existing?.id) { mutableStateOf(existing?.accountType ?: AccountType.BANK) }
+    var currency by remember(existing?.id) { mutableStateOf(existing?.currency ?: defaultCurrency) }
+    var initialBalanceStr by remember(existing?.id) {
+        mutableStateOf(CurrencyManager.formatDecimal(existing?.initialBalance ?: 0.0))
+    }
+    var balanceStr by remember(existing?.id) {
+        mutableStateOf(CurrencyManager.formatDecimal(existing?.balance ?: 0.0))
+    }
+    var editedTarget by remember(existing?.id) { mutableStateOf<BalanceEditTarget?>(null) }
+    var showBalanceChoiceSheet by remember { mutableStateOf(false) }
+    var dialerTarget by remember { mutableStateOf<BalanceEditTarget?>(null) }
+    var color by remember(existing?.id) { mutableStateOf(existing?.color ?: "#10B981") }
+    var isArchived by remember(existing?.id) { mutableStateOf(existing?.isArchived ?: false) }
     var showCurrencySheet by remember { mutableStateOf(false) }
 
     val colors = LocalUrpColors.current
@@ -365,14 +433,37 @@ fun AccountFormModal(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            UrpAmountInputCard(
-                label = "Current Balance",
-                value = balanceStr,
-                onValueChange = { balanceStr = it },
-                currencySymbol = CurrencyManager.getCurrencySymbol(currency),
-                accentColor = colors.primary,
-                allowNegative = true
-            )
+            if (existing == null) {
+                UrpAmountInputCard(
+                    label = "Initial Balance",
+                    value = initialBalanceStr,
+                    onValueChange = {
+                        initialBalanceStr = it
+                        balanceStr = it
+                    },
+                    currencySymbol = CurrencyManager.getCurrencySymbol(currency),
+                    accentColor = colors.primary,
+                    allowNegative = true
+                )
+            } else {
+                val showingInitial = editedTarget == BalanceEditTarget.INITIAL
+                val initVal = initialBalanceStr.toDoubleOrNull() ?: 0.0
+                val balVal = balanceStr.toDoubleOrNull() ?: 0.0
+                UrpAmountInputCard(
+                    label = if (showingInitial) "Initial Balance" else "Current Balance",
+                    value = if (showingInitial) initialBalanceStr else balanceStr,
+                    onValueChange = {},
+                    currencySymbol = CurrencyManager.getCurrencySymbol(currency),
+                    accentColor = colors.primary,
+                    allowNegative = true,
+                    subtitle = if (showingInitial) {
+                        "Current: ${CurrencyManager.formatCurrency(balVal, currency, privacyMode = false)}"
+                    } else {
+                        "Initial: ${CurrencyManager.formatCurrency(initVal, currency, privacyMode = false)}"
+                    },
+                    onClickOverride = { showBalanceChoiceSheet = true }
+                )
+            }
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
@@ -440,10 +531,70 @@ fun AccountFormModal(
             saveLabel = if (existing == null) "Create Account" else "Update Account",
             saveEnabled = name.isNotBlank(),
             onSave = {
+                val initBal = initialBalanceStr.toDoubleOrNull() ?: 0.0
                 val bal = balanceStr.toDoubleOrNull() ?: 0.0
-                if (name.isNotBlank()) onSave(name.trim(), type, currency, bal, color, isArchived)
+                if (name.isNotBlank()) {
+                    if (existing == null) {
+                        onSave(name.trim(), type, currency, initBal, initBal, color, isArchived)
+                    } else {
+                        when (editedTarget) {
+                            BalanceEditTarget.INITIAL -> onSave(name.trim(), type, currency, initBal, null, color, isArchived)
+                            BalanceEditTarget.CURRENT -> onSave(name.trim(), type, currency, null, bal, color, isArchived)
+                            null -> onSave(name.trim(), type, currency, null, null, color, isArchived)
+                        }
+                    }
+                }
             },
             onDelete = onDelete
+        )
+    }
+
+    if (showBalanceChoiceSheet && existing != null) {
+        val initVal = initialBalanceStr.toDoubleOrNull() ?: 0.0
+        val balVal = balanceStr.toDoubleOrNull() ?: 0.0
+        UrpPickerSheet(
+            title = "Which balance to update?",
+            options = listOf(
+                PickerOption(
+                    BalanceEditTarget.CURRENT.name,
+                    "Current Balance",
+                    CurrencyManager.formatCurrency(balVal, currency, privacyMode = false)
+                ),
+                PickerOption(
+                    BalanceEditTarget.INITIAL.name,
+                    "Initial Balance",
+                    CurrencyManager.formatCurrency(initVal, currency, privacyMode = false)
+                )
+            ),
+            selectedValue = (editedTarget ?: BalanceEditTarget.CURRENT).name,
+            onSelect = { selected ->
+                showBalanceChoiceSheet = false
+                dialerTarget = BalanceEditTarget.valueOf(selected)
+            },
+            onDismiss = { showBalanceChoiceSheet = false }
+        )
+    }
+
+    dialerTarget?.let { target ->
+        val delta = (existing?.balance ?: 0.0) - (existing?.initialBalance ?: 0.0)
+        ArithmeticDialerSheet(
+            initialAmount = if (target == BalanceEditTarget.INITIAL) initialBalanceStr else balanceStr,
+            currencyCode = CurrencyManager.getCurrencySymbol(currency),
+            title = if (target == BalanceEditTarget.INITIAL) "Initial Balance" else "Current Balance",
+            allowNegative = true,
+            onDismiss = { dialerTarget = null },
+            onDone = { res ->
+                val newVal = res.toDoubleOrNull() ?: 0.0
+                if (target == BalanceEditTarget.INITIAL) {
+                    initialBalanceStr = CurrencyManager.capDecimalString(res)
+                    balanceStr = CurrencyManager.formatDecimal(newVal + delta)
+                } else {
+                    balanceStr = CurrencyManager.capDecimalString(res)
+                    initialBalanceStr = CurrencyManager.formatDecimal(newVal - delta)
+                }
+                editedTarget = target
+                dialerTarget = null
+            }
         )
     }
 

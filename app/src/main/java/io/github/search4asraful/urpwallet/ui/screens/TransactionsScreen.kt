@@ -870,7 +870,7 @@ fun TransactionFormModal(
 ) {
     val tx = existing?.transaction
     var txType by remember { mutableStateOf(tx?.txType ?: initialType) }
-    var amountStr by remember { mutableStateOf(tx?.amount?.toString() ?: "") }
+    var amountStr by remember { mutableStateOf(tx?.amount?.let { CurrencyManager.formatDecimal(it) } ?: "") }
     var accountId by remember { mutableStateOf(tx?.accountId ?: accounts.firstOrNull()?.id ?: "") }
     var toAccountId by remember { mutableStateOf(tx?.toAccountId ?: accounts.getOrNull(1)?.id ?: "") }
     var categoryId by remember { mutableStateOf(tx?.categoryId) }

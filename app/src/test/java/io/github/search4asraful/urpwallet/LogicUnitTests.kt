@@ -182,4 +182,16 @@ class LogicUnitTests {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun testTwoDecimalCapping() {
+        assertEquals("0.00", CurrencyManager.formatDecimal(0.0))
+        assertEquals("0.00", CurrencyManager.formatDecimal(-0.0000001))
+        assertEquals("49.90", CurrencyManager.formatDecimal(100.1 - 50.2))
+        assertEquals("123.46", CurrencyManager.formatDecimal(123.456789))
+        assertEquals("0.00", CurrencyManager.capDecimalString("0.000000"))
+        assertEquals("42.50", CurrencyManager.capDecimalString("42.500000"))
+        assertEquals("", CurrencyManager.capDecimalString(""))
+        assertEquals(49.9, CurrencyManager.roundToTwoDecimals(100.1 - 50.2), 0.0001)
+    }
 }

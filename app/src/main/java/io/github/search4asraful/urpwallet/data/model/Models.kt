@@ -43,7 +43,8 @@ data class Account(
     val icon: String = "Wallet",
     @SerialName("is_archived") val isArchived: Boolean = false,
     @SerialName("created_at") val createdAt: String,
-    @SerialName("updated_at") val updatedAt: String
+    @SerialName("updated_at") val updatedAt: String,
+    @SerialName("initial_balance") val initialBalance: Double = 0.0
 )
 
 data class CreateAccountInput(
@@ -52,6 +53,7 @@ data class CreateAccountInput(
     val accountType: AccountType,
     val currency: String? = null,
     val balance: Double? = null,
+    val initialBalance: Double? = null,
     val color: String? = null,
     val icon: String? = null
 )
@@ -61,6 +63,7 @@ data class UpdateAccountInput(
     val accountType: AccountType? = null,
     val currency: String? = null,
     val balance: Double? = null,
+    val initialBalance: Double? = null,
     val color: String? = null,
     val icon: String? = null,
     val isArchived: Boolean? = null

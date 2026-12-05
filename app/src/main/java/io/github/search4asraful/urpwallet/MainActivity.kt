@@ -394,7 +394,8 @@ fun MainAppShell(viewModel: MainViewModel) {
                                         state = state,
                                         onCreateAccount = viewModel::createAccount,
                                         onUpdateAccount = viewModel::updateAccount,
-                                        onDeleteAccount = viewModel::deleteAccount
+                                        onDeleteAccount = viewModel::deleteAccount,
+                                        onRecalculateAccount = viewModel::recalculateAccountBalance
                                     )
                                     MoreDestination.REPORTS -> ReportsScreen(
                                         state = state,
